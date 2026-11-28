@@ -12,6 +12,10 @@ _Avoid_: starter, scaffold, boilerplate
 A repo stamped from the template, carrying a `.copier-answers.yml` that ties it back to a template version.
 _Avoid_: child repo, downstream repo, project
 
+**Answer set**:
+A named set of Copier answers that the template's own test renders into a generated repo and checks; together the answer sets must exercise every question and conditional file. Some are also rendered from the previous release and updated, to show that an update lands where a fresh copy would.
+_Avoid_: test case, fixture, scenario, sample repo
+
 **Managed language**:
 A language named in the `languages` answer, for which the template writes and updates the toolchain, CI call and release config.
 _Avoid_: supported language, stack

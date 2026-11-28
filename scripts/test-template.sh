@@ -32,14 +32,6 @@ check() { # name, command... (an assertion about the template, beyond what verif
   if "$@" >"$OUT/.log" 2>&1; then echo "    ok   $name"; else echo "    FAIL $name"; sed 's/^/         /' "$OUT/.log" | tail -25; failed+=("$name"); fi
 }
 
-verify() { # answer set: run the generated-repo checker on it (output kept in $OUT/<set>.verify.log)
-  bash "$VERIFY" "$OUT/$1" | tee "$OUT/$1.verify.log" || failed+=("$1 (verify-generated)")
-}
-ran() { # answer set, check lines...: verify ran each language-profile check and it passed (not skipped)
-  local set=$1; shift
-  for line; do grep -qF "    ok   $line" "$OUT/$set.verify.log" || { echo "verify didn't pass: $line"; return 1; }; done
-}
-
 # The newest known versions (the language profiles in includes/languages.json). The expected CI version lists are
 # computed from them and from each answer set's floor, never restated here.
 newest() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["newest"])' "$TEMPLATE/includes/languages.json" "$1"; }
@@ -47,9 +39,46 @@ PY_NEWEST=$(newest python); GO_NEWEST=$(newest go)
 ci_versions() { # floor, newest: every minor from the floor up to the newest (the floor alone if it is newer)
   python3 -c 'import sys; major, lo = sys.argv[1].split("."); hi = int(sys.argv[2].split(".")[1]); print("[" + ", ".join(f"\"{major}.{m}\"" for m in range(int(lo), max(int(lo), hi) + 1)) + "]")' "$1" "$2"
 }
-answer() { # answer set, question: the answer Copier recorded in .copier-answers.yml
-  sed -nE "s/^$2: '?([^']*)'?$/\1/p" "$OUT/$1/.copier-answers.yml"
+
+# The answer sets: one row each, declared here and nowhere else. Columns, separated by spaces:
+#   name   its directory under $OUT; the assertions below reach it only through `at <name>`
+#   flags  "-", or a comma list of: update (also render it at the previous tag and copier update it to HEAD)
+#   args   the copier -d answers on top of gen's shared ones, in shell syntax ($GO_NEWEST expands)
+# Lines starting with # are comments. Together the rows must exercise each branch of every question and
+# conditional file. A set whose recorded languages answer is [] gets the baseline checks.
+ANSWER_SETS=$(cat <<'EOF'
+py         update  -d languages='[python]' -d visibility=public -d agentic=true -d publishes=true
+ts         -       -d languages='[typescript]' -d visibility=private -d agentic=false
+ts-ox      -       -d languages='[typescript]' -d ts_linter=oxlint -d agentic=false
+rs         -       -d languages='[rust]' -d visibility=public -d publishes=true -d agentic=false
+go         -       -d languages='[go]' -d visibility=public -d publishes=true -d agentic=false
+# The floor at the newest Go, so CI has one leg.
+go-priv    -       -d languages='[go]' -d visibility=private -d agentic=true -d go_version="$GO_NEWEST"
+multi      update  -d languages='[python, typescript, rust, go]' -d visibility=private -d github_plan=pro -d python_type_checker=mypy -d quality_platform=sonarqube-cloud -d publishes=true
+base-pub   update  -d languages='[]' -d visibility=public -d agentic=true -d extra_ecosystems='[bun, docker]'
+base-priv  -       -d languages='[]' -d visibility=private -d agentic=false -d ai_reviewers='[]'
+# One extra ecosystem that collides with a managed one (uv) and one that doesn't (docker).
+py-extra   -       -d languages='[python]' -d agentic=false -d extra_ecosystems='[uv, docker]'
+# A repo name with capitals and an underscore, and a capped Python range.
+cased      -       -d project_name=LegalQA_v2 -d languages='[python]' -d agentic=false -d visibility=public -d python_version=3.11 -d python_max_version=3.12
+EOF
+)
+SETS=() FLAGS=() ARGS=()
+while read -r name flags rest; do
+  [[ -z $name || $name == '#'* ]] && continue
+  for s in ${SETS[@]+"${SETS[@]}"}; do [[ $s != "$name" ]] || { echo "answer set $name: declared twice" >&2; exit 2; }; done
+  for f in ${flags//,/ }; do [[ $f == - || $f == update ]] || { echo "answer set $name: unknown flag '$f'" >&2; exit 2; }; done
+  SETS+=("$name"); FLAGS+=("$flags"); ARGS+=("$rest")
+done <<<"$ANSWER_SETS"
+
+at() { # answer set: its directory. A name the table doesn't declare stops the whole script, even from
+  # inside $(...), so an assertion about a renamed or dropped set can't pass by finding nothing.
+  local s; for s in "${SETS[@]}"; do [[ $s != "$1" ]] || { printf '%s\n' "$OUT/$1"; return; }; done
+  echo "test-template.sh: no answer set '$1' in ANSWER_SETS" >&2; kill "$$"; exit 2
 }
+args=()
+args_of() { eval "args=(${ARGS[$1]})"; } # row index: that row's -d args into $args
+flagged() { [[ ,${FLAGS[$1]}, == *,"$2",* ]]; } # row index, flag
 
 gen() { # dir, extra copier -d args... (REF=<tag> renders that template version instead of HEAD)
   local dir=$1; shift
@@ -59,102 +88,79 @@ gen() { # dir, extra copier -d args... (REF=<tag> renders that template version 
     -d github_owner=example "$@" "$TEMPLATE" "$OUT/$dir" >"$OUT/.log" 2>&1 || { cat "$OUT/.log"; return 1; }
   git -C "$OUT/$dir" init -q -b main
 }
+verify() { # answer set: run the generated-repo checker on it (output kept in $OUT/<set>.verify.log)
+  bash "$VERIFY" "$(at "$1")" | tee "$OUT/$1.verify.log" || failed+=("$1 (verify-generated)")
+}
+ran() { # answer set, check lines...: verify ran each language-profile check and it passed (not skipped)
+  local log; log="$(at "$1").verify.log"; shift
+  for line; do grep -qF "    ok   $line" "$log" || { echo "verify didn't pass: $line"; return 1; }; done
+}
+answer() { # answer set, question: the answer Copier recorded in .copier-answers.yml
+  sed -nE "s/^$2: '?([^']*)'?$/\1/p" "$(at "$1")/.copier-answers.yml"
+}
 
-echo "==> python, public, agentic, publishes, sonar + coderabbit"
-gen py -d languages='[python]' -d visibility=public -d agentic=true -d publishes=true
-verify py
+for i in "${!SETS[@]}"; do
+  args_of "$i"
+  echo "==> ${SETS[i]}:$(for a in "${args[@]}"; do [[ $a == -d ]] || printf ' %s' "$a"; done)"
+  gen "${SETS[i]}" "${args[@]}"
+  verify "${SETS[i]}"
+done
 
+# Assertions about the template itself, beyond what verify checks. Every answer set exists by now.
+echo "==> template assertions"
 check "py: verify ran the profile's Python checks" ran py "typecheck: uv run pyright -p pyproject.toml" "test: uv run pytest --cov" "build: uv build"
-
-echo "==> typescript, private free, eslint, not agentic"
-gen ts -d languages='[typescript]' -d visibility=private -d agentic=false
-verify ts
-
 check "ts: verify ran the profile's TypeScript checks" ran ts "format: pnpm run format:check" "test: pnpm run test:coverage"
 
-echo "==> typescript, oxlint, mypy n/a"
-gen ts-ox -d languages='[typescript]' -d ts_linter=oxlint -d agentic=false
-verify ts-ox
-
-echo "==> rust, public, publishes"
-gen rs -d languages='[rust]' -d visibility=public -d publishes=true -d agentic=false
-verify rs
-
-echo "==> go, public, publishes, not agentic"
-gen go -d languages='[go]' -d visibility=public -d publishes=true -d agentic=false
-verify go
 check "go: CI tests the floor ($(answer go go_version)) up to the newest known Go ($GO_NEWEST)" \
-  grep -qF "go-versions: '$(ci_versions "$(answer go go_version)" "$GO_NEWEST")'" "$OUT/go/.github/workflows/ci.yml"
-check "go: release binaries build with the newest known Go" grep -qF "go-version: \"$GO_NEWEST\"" "$OUT/go/.github/workflows/release.yml"
-check "go: module at the root, root vX.Y.Z tags, 0.x bumps the minor on breaks" sh -c "cd \"$OUT/go\" && head -1 go.mod | grep -qx 'module github.com/example/demo-app' && grep -q '\"include-component-in-tag\": false' release-please-config.json && ! grep -q tag-separator release-please-config.json && grep -q '\"bump-minor-pre-major\": true' release-please-config.json"
-check "go: sbom waits for publish-go; public releases attest and warm the proxy" sh -c "f=\"$OUT/go/.github/workflows/release.yml\"; grep -q 'needs: \\[release-please, publish-go\\]' \"\$f\" && grep -q 'uses: actions/attest@' \"\$f\" && grep -q 'Warm the Go module proxy' \"\$f\""
+  grep -qF "go-versions: '$(ci_versions "$(answer go go_version)" "$GO_NEWEST")'" "$(at go)/.github/workflows/ci.yml"
+check "go: release binaries build with the newest known Go" grep -qF "go-version: \"$GO_NEWEST\"" "$(at go)/.github/workflows/release.yml"
+check "go: module at the root, root vX.Y.Z tags, 0.x bumps the minor on breaks" sh -c "cd \"$(at go)\" && head -1 go.mod | grep -qx 'module github.com/example/demo-app' && grep -q '\"include-component-in-tag\": false' release-please-config.json && ! grep -q tag-separator release-please-config.json && grep -q '\"bump-minor-pre-major\": true' release-please-config.json"
+check "go: sbom waits for publish-go; public releases attest and warm the proxy" sh -c "f=\"$(at go)/.github/workflows/release.yml\"; grep -q 'needs: \\[release-please, publish-go\\]' \"\$f\" && grep -q 'uses: actions/attest@' \"\$f\" && grep -q 'Warm the Go module proxy' \"\$f\""
 if command -v golangci-lint >/dev/null; then
   # verify-generated.sh and repo-lint both skip this hook, so its entry is only tested here.
-  check "go: the golangci-lint-fmt hook runs" sh -c "cd \"$OUT/go\" && git add -A && uv run --locked --no-build --project \"$CENTRAL_DIR/tools\" pre-commit run golangci-lint-fmt --all-files"
+  check "go: the golangci-lint-fmt hook runs" sh -c "cd \"$(at go)\" && git add -A && uv run --locked --no-build --project \"$CENTRAL_DIR/tools\" pre-commit run golangci-lint-fmt --all-files"
 else
   echo "    skip the golangci-lint-fmt hook (golangci-lint not installed)"
 fi
 # go-major-version.sh: manifest version, module suffix, expected exit code.
-rm -rf "${OUT:?}/go-major"; cp -R "$OUT/go" "$OUT/go-major"
+rm -rf "${OUT:?}/go-major"; cp -R "$(at go)" "$OUT/go-major"
 for row in "2.0.0||1" "2.0.0|/v2|0" "1.4.0|/v2|0" "3.0.0|/v2|1"; do
   IFS='|' read -r ver suffix want <<<"$row"
   check "go-major-version: $ver with module suffix '${suffix:-none}' exits $want" sh -c "cd \"$OUT/go-major\" && printf '{\\n  \".\": \"%s\"\\n}\\n' '$ver' > .release-please-manifest.json && sed -i.bak -E '1s|^module .*|module github.com/example/demo-app$suffix|' go.mod && rm -f go.mod.bak && sh scripts/go-major-version.sh; [ \$? = $want ]"
 done
 
-echo "==> go, private, agentic, floor at the newest Go"
-gen go-priv -d languages='[go]' -d visibility=private -d agentic=true -d go_version="$GO_NEWEST"
-verify go-priv
 # shellcheck disable=SC2016 # $1 and $2 belong to the inner sh
 check "go-priv: one CI leg; no attestation or proxy warm in a private repo" sh -c 'grep -qF "go-versions: $2" "$1/ci.yml" && ! grep -q "actions/attest@" "$1/release.yml" && ! grep -q "proxy.golang.org" "$1/release.yml"' \
-  _ "$OUT/go-priv/.github/workflows" "'$(ci_versions "$GO_NEWEST" "$GO_NEWEST")'"
+  _ "$(at go-priv)/.github/workflows" "'$(ci_versions "$GO_NEWEST" "$GO_NEWEST")'"
 
-echo "==> python + typescript + rust + go, private pro, mypy, sonar, publishes"
-gen multi -d languages='[python, typescript, rust, go]' -d visibility=private -d github_plan=pro \
-  -d python_type_checker=mypy -d quality_platform=sonarqube-cloud -d publishes=true
-verify multi
-check "multi: the Go module path ends in /go, tagged go/vX.Y.Z" sh -c "cd \"$OUT/multi\" && head -1 go/go.mod | grep -qx 'module github.com/example/demo-app/go' && python3 -c 'import json, sys; p = json.load(open(\"release-please-config.json\"))[\"packages\"]; g = p.pop(\"go\"); sys.exit(not (g[\"component\"] == \"go\" and g[\"tag-separator\"] == \"/\" and g[\"bump-minor-pre-major\"] and not any(\"bump-minor-pre-major\" in o or \"tag-separator\" in o for o in p.values())))'"
-check "multi: sbom waits for publish-go" sh -c "grep -q 'needs: \\[release-please, publish-go\\]' \"$OUT/multi/.github/workflows/release.yml\""
+check "multi: the Go module path ends in /go, tagged go/vX.Y.Z" sh -c "cd \"$(at multi)\" && head -1 go/go.mod | grep -qx 'module github.com/example/demo-app/go' && python3 -c 'import json, sys; p = json.load(open(\"release-please-config.json\"))[\"packages\"]; g = p.pop(\"go\"); sys.exit(not (g[\"component\"] == \"go\" and g[\"tag-separator\"] == \"/\" and g[\"bump-minor-pre-major\"] and not any(\"bump-minor-pre-major\" in o or \"tag-separator\" in o for o in p.values())))'"
+check "multi: sbom waits for publish-go" sh -c "grep -q 'needs: \\[release-please, publish-go\\]' \"$(at multi)/.github/workflows/release.yml\""
 # A crate with no licence fails cargo deny, so a proprietary one names its licence and deny.toml
 # allows it for that crate only. (cargo deny itself runs only where cargo is installed.)
-check "multi: the proprietary Rust crate is licensed for cargo deny" sh -c "cd \"$OUT/multi/rust\" && grep -qx 'license = \"LicenseRef-Proprietary\"' Cargo.toml && grep -qx 'crate = \"demo-app\"' deny.toml && grep -qx 'allow = \\[\"LicenseRef-Proprietary\"\\]' deny.toml && ! grep -q LicenseRef \"$OUT/rs/deny.toml\" \"$OUT/rs/Cargo.toml\""
+check "multi: the proprietary Rust crate is licensed for cargo deny" sh -c "cd \"$(at multi)/rust\" && grep -qx 'license = \"LicenseRef-Proprietary\"' Cargo.toml && grep -qx 'crate = \"demo-app\"' deny.toml && grep -qx 'allow = \\[\"LicenseRef-Proprietary\"\\]' deny.toml && ! grep -q LicenseRef \"$(at rs)/deny.toml\" \"$(at rs)/Cargo.toml\""
 
 # Baseline repos (ADR 0002): no managed language, so none of the left-out files may render.
-check_baseline() {
-  local d=$1
-  check "baseline leaves out toolchain, release and ops files" sh -c "cd \"$d\" && for f in README.md CONTRIBUTING.md CHANGELOG.md release-please-config.json .release-please-manifest.json .github/workflows/release.yml docs/slo.md docs/dependencies.md docs/runbooks pyproject.toml package.json Cargo.toml go.mod python typescript rust go; do [ ! -e \"\$f\" ] || { echo \"unexpected \$f\"; exit 1; }; done"
-  check "baseline keeps the merge gate and local CI" sh -c "cd \"$d\" && for f in .github/workflows/ci.yml .github/workflows/ci-local.yml .github/workflows/security.yml .github/dependabot.yml AGENTS.md CLAUDE.md SECURITY.md .pre-commit-config.yaml scripts/bootstrap-github.sh docs/SETUP.md; do [ -e \"\$f\" ] || { echo \"missing \$f\"; exit 1; }; done"
-}
+for s in "${SETS[@]}"; do
+  [[ $(answer "$s" languages) == '[]' ]] || continue
+  check "$s: baseline leaves out toolchain, release and ops files" sh -c "cd \"$(at "$s")\" && for f in README.md CONTRIBUTING.md CHANGELOG.md release-please-config.json .release-please-manifest.json .github/workflows/release.yml docs/slo.md docs/dependencies.md docs/runbooks pyproject.toml package.json Cargo.toml go.mod python typescript rust go; do [ ! -e \"\$f\" ] || { echo \"unexpected \$f\"; exit 1; }; done"
+  check "$s: baseline keeps the merge gate and local CI" sh -c "cd \"$(at "$s")\" && for f in .github/workflows/ci.yml .github/workflows/ci-local.yml .github/workflows/security.yml .github/dependabot.yml AGENTS.md CLAUDE.md SECURITY.md .pre-commit-config.yaml scripts/bootstrap-github.sh docs/SETUP.md; do [ -e \"\$f\" ] || { echo \"missing \$f\"; exit 1; }; done"
+done
+check "extra ecosystems reach dependabot" sh -c "grep -q 'package-ecosystem: bun' \"$(at base-pub)/.github/dependabot.yml\" && grep -q 'package-ecosystem: docker' \"$(at base-pub)/.github/dependabot.yml\""
 
-echo "==> baseline, public, agentic, bun + docker"
-gen base-pub -d languages='[]' -d visibility=public -d agentic=true -d extra_ecosystems='[bun, docker]'
-verify base-pub; check_baseline "$OUT/base-pub"
-check "extra ecosystems reach dependabot" sh -c "grep -q 'package-ecosystem: bun' \"$OUT/base-pub/.github/dependabot.yml\" && grep -q 'package-ecosystem: docker' \"$OUT/base-pub/.github/dependabot.yml\""
+check "no duplicate dependabot entry for a managed ecosystem" sh -c "[ \"\$(grep -c 'directory: /\$' \"$(at py-extra)/.github/dependabot.yml\")\" = 3 ]"
+check "ci-local.yml is never overwritten" sh -c "cd \"$(at py-extra)\" && echo '# mine' >> .github/workflows/ci-local.yml && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm init && uvx copier recopy --trust --defaults --quiet --vcs-ref HEAD --overwrite . >/dev/null 2>&1; grep -q '# mine' .github/workflows/ci-local.yml"
 
-echo "==> baseline, private free, not agentic, no extra ecosystems"
-gen base-priv -d languages='[]' -d visibility=private -d agentic=false -d ai_reviewers='[]'
-verify base-priv; check_baseline "$OUT/base-priv"
-
-echo "==> python with an extra ecosystem that collides (uv) and one that doesn't (docker)"
-gen py-extra -d languages='[python]' -d agentic=false -d extra_ecosystems='[uv, docker]'
-verify py-extra
-check "no duplicate dependabot entry for a managed ecosystem" sh -c "[ \"\$(grep -c 'directory: /\$' \"$OUT/py-extra/.github/dependabot.yml\")\" = 3 ]"
-check "ci-local.yml is never overwritten" sh -c "cd \"$OUT/py-extra\" && echo '# mine' >> .github/workflows/ci-local.yml && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm init && uvx copier recopy --trust --defaults --quiet --vcs-ref HEAD --overwrite . >/dev/null 2>&1; grep -q '# mine' .github/workflows/ci-local.yml"
-
-echo "==> repo name with capitals and underscores, capped Python range"
-gen cased -d project_name=LegalQA_v2 -d languages='[python]' -d agentic=false -d visibility=public \
-  -d python_version=3.11 -d python_max_version=3.12
-verify cased
-check "repo_name keeps the GitHub name; slug stays lowercase" sh -c "cd \"$OUT/cased\" && grep -qx 'REPO=\"LegalQA_v2\"' scripts/bootstrap-github.sh && grep -q 'example/LegalQA_v2/security' .github/ISSUE_TEMPLATE/config.yml && grep -qx 'name = \"legalqa-v2\"' pyproject.toml"
-check "python_max_version caps requires-python and the CI matrix" sh -c "cd \"$OUT/cased\" && grep -qx 'requires-python = \">=3.11,<3.13\"' pyproject.toml && grep -q \"python-versions: '\\[\\\"3.11\\\", \\\"3.12\\\"\\]'\" .github/workflows/ci.yml"
-check "gitignore re-includes the CI tools' .python-version last" sh -c "cd \"$OUT/cased\" && [ \"\$(tail -n 1 .gitignore)\" = '!.github/tools/.python-version' ] && printf '.python-version\n' | cat - .gitignore > .gi && mv .gi .gitignore && ! git check-ignore -q .github/tools/.python-version"
-check "nothing under .claude/agents (the eval sandbox blocks it)" sh -c "[ ! -e \"$OUT/cased/.claude/agents\" ] && [ ! -e \"$OUT/py/.claude/agents\" ]"
-check "release.yml requires RELEASE_PLEASE_TOKEN" sh -c "grep -q 'Require RELEASE_PLEASE_TOKEN' \"$OUT/cased/.github/workflows/release.yml\" && ! grep -q 'RELEASE_PLEASE_TOKEN || github.token' \"$OUT/cased/.github/workflows/release.yml\""
-check "release-please bumps uv.lock's own version" sh -c "grep -q \"@.name.value=='legalqa-v2'\" \"$OUT/cased/release-please-config.json\" && grep -q \"@.name.value=='demo-app'\" \"$OUT/multi/release-please-config.json\" && ! grep -q extra-files \"$OUT/ts/release-please-config.json\""
-check "releases are drafted, then published after the SBOM is attached" sh -c "grep -q '\"draft\": true' \"$OUT/py/release-please-config.json\" && grep -q '\"force-tag-creation\": true' \"$OUT/py/release-please-config.json\" && grep -q 'gh release edit \"\$tag\" --draft=false' \"$OUT/py/.github/workflows/release.yml\""
-check "dependabot automerge uses a merge method the repo and its rulesets allow" sh -c "f=\"$OUT/py/.github/workflows/dependabot-automerge.yml\"; grep -q 'rules/branches/\$BASE' \"\$f\" && grep -q 'gh pr merge --auto \"--\$method\"' \"\$f\" && ! grep -q -- '--squash' \"\$f\""
-check "typescript projects ship an expiring osv-scanner accept list" sh -c "grep -q '^ignoreUntil = ' \"$OUT/ts/osv-scanner.toml\" && grep -q '^ignoreUntil = ' \"$OUT/multi/typescript/osv-scanner.toml\" && test ! -e \"$OUT/py/osv-scanner.toml\""
+check "repo_name keeps the GitHub name; slug stays lowercase" sh -c "cd \"$(at cased)\" && grep -qx 'REPO=\"LegalQA_v2\"' scripts/bootstrap-github.sh && grep -q 'example/LegalQA_v2/security' .github/ISSUE_TEMPLATE/config.yml && grep -qx 'name = \"legalqa-v2\"' pyproject.toml"
+check "python_max_version caps requires-python and the CI matrix" sh -c "cd \"$(at cased)\" && grep -qx 'requires-python = \">=3.11,<3.13\"' pyproject.toml && grep -q \"python-versions: '\\[\\\"3.11\\\", \\\"3.12\\\"\\]'\" .github/workflows/ci.yml"
+check "gitignore re-includes the CI tools' .python-version last" sh -c "cd \"$(at cased)\" && [ \"\$(tail -n 1 .gitignore)\" = '!.github/tools/.python-version' ] && printf '.python-version\n' | cat - .gitignore > .gi && mv .gi .gitignore && ! git check-ignore -q .github/tools/.python-version"
+check "nothing under .claude/agents (the eval sandbox blocks it)" sh -c "[ ! -e \"$(at cased)/.claude/agents\" ] && [ ! -e \"$(at py)/.claude/agents\" ]"
+check "release.yml requires RELEASE_PLEASE_TOKEN" sh -c "grep -q 'Require RELEASE_PLEASE_TOKEN' \"$(at cased)/.github/workflows/release.yml\" && ! grep -q 'RELEASE_PLEASE_TOKEN || github.token' \"$(at cased)/.github/workflows/release.yml\""
+check "release-please bumps uv.lock's own version" sh -c "grep -q \"@.name.value=='legalqa-v2'\" \"$(at cased)/release-please-config.json\" && grep -q \"@.name.value=='demo-app'\" \"$(at multi)/release-please-config.json\" && ! grep -q extra-files \"$(at ts)/release-please-config.json\""
+check "releases are drafted, then published after the SBOM is attached" sh -c "grep -q '\"draft\": true' \"$(at py)/release-please-config.json\" && grep -q '\"force-tag-creation\": true' \"$(at py)/release-please-config.json\" && grep -q 'gh release edit \"\$tag\" --draft=false' \"$(at py)/.github/workflows/release.yml\""
+check "dependabot automerge uses a merge method the repo and its rulesets allow" sh -c "f=\"$(at py)/.github/workflows/dependabot-automerge.yml\"; grep -q 'rules/branches/\$BASE' \"\$f\" && grep -q 'gh pr merge --auto \"--\$method\"' \"\$f\" && ! grep -q -- '--squash' \"\$f\""
+check "typescript projects ship an expiring osv-scanner accept list" sh -c "grep -q '^ignoreUntil = ' \"$(at ts)/osv-scanner.toml\" && grep -q '^ignoreUntil = ' \"$(at multi)/typescript/osv-scanner.toml\" && test ! -e \"$(at py)/osv-scanner.toml\""
 check "uncapped Python tests the floor ($(answer py python_version)) up to the newest known ($PY_NEWEST)" \
-  grep -qF "python-versions: '$(ci_versions "$(answer py python_version)" "$PY_NEWEST")'" "$OUT/py/.github/workflows/ci.yml"
+  grep -qF "python-versions: '$(ci_versions "$(answer py python_version)" "$PY_NEWEST")'" "$(at py)/.github/workflows/ci.yml"
 
 # copier update from the newest released tag (what generated repos are on) to HEAD, run the way a
 # generated repo runs it: with the Copier locked in its own .github/tools. With no local edits, the
@@ -170,15 +176,15 @@ update_from_tag() { # name, copier -d args...
     cd \"$OUT/$dir\" && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm 'generated at $PREV_TAG' &&
     uv run --no-build --locked --project .github/tools copier update --trust --defaults --quiet --conflict inline --vcs-ref HEAD &&
     find \"$OUT/$fresh\" . -type d -empty -not -path '*/.git/*' -delete &&
-    diff -r -x .git -x .venv -x node_modules -x uv.lock -x pnpm-lock.yaml -x Cargo.lock -x .copier-answers.yml \"$OUT/$fresh\" .
+    diff -r -x .git -x .venv -x node_modules -x uv.lock -x pnpm-lock.yaml -x Cargo.lock -x go.sum -x .copier-answers.yml \"$OUT/$fresh\" .
   "
 }
 if [[ -n "$PREV_TAG" ]]; then
   echo "==> copier update from $PREV_TAG, with the repo's own locked Copier"
-  update_from_tag py -d languages='[python]' -d visibility=public -d agentic=true -d publishes=true
-  update_from_tag multi -d languages='[python, typescript, rust]' -d visibility=private -d github_plan=pro \
-    -d python_type_checker=mypy -d quality_platform=sonarqube-cloud -d publishes=true
-  update_from_tag base-pub -d languages='[]' -d visibility=public -d agentic=true -d extra_ecosystems='[bun, docker]'
+  for i in "${!SETS[@]}"; do
+    flagged "$i" update || continue
+    args_of "$i"; update_from_tag "${SETS[i]}" "${args[@]}"
+  done
 else
   echo "==> SKIP copier update cases: no tag reachable from HEAD (fetch tags, or set PREV_TAG)"
 fi
@@ -201,14 +207,14 @@ problems += [f"used_by files missing: {missing_users}"] if missing_users else []
 sys.exit("\n".join(problems) or None)
 '
 echo "==> secret requirements match the workflows, for every answer set"
-for d in py ts ts-ox rs go go-priv multi base-pub base-priv py-extra cased; do
-  check "$d" python3 -c "$SECRETS_CHECK" "$OUT/$d"
+for s in "${SETS[@]}"; do
+  check "$s" python3 -c "$SECRETS_CHECK" "$(at "$s")"
 done
 
 # verify-generated.sh is the only checker, so prove it fails when it should: a copy of a baseline
 # repo with an unrendered tag and an invalid settings.json must fail, naming both checks.
 echo "==> verify-generated.sh fails on a broken repo"
-rm -rf "${OUT:?}/broken"; cp -R "$OUT/base-priv" "$OUT/broken"
+rm -rf "${OUT:?}/broken"; cp -R "$(at base-priv)" "$OUT/broken"
 printf '# [[ project_name ]]\n' > "$OUT/broken/NOTES.md"
 printf '{\n' > "$OUT/broken/.claude/settings.json"
 # ...and, posing as a Python repo, it has no language profiles: verify must not pass it without checks.
