@@ -72,6 +72,10 @@ _Avoid_: desired state, hardened settings, baseline (that is a repo with no mana
 Where a generated repo's live GitHub state misses its settings or secret requirements: a setting that re-running bootstrap would overwrite, or a needed secret that isn't set.
 _Avoid_: misconfiguration, deviation
 
+**Unreadable setting**:
+A settings requirement whose live value can't be read, usually for lack of admin rights or a plan limit; it is not drift, because nothing shows it differs.
+_Avoid_: unknown drift, failed check
+
 **Guard**:
 A permission rule or hook in a generated repo's Claude Code config that stops, or asks before, an agent action and says why; a guardrail against honest mistakes, not a security boundary.
 _Avoid_: security hook, sandbox, policy (the boundary is the GitHub settings and registry credentials)
