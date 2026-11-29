@@ -79,6 +79,10 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Lint this repo (pre-commit)
         run: uvx --no-build pre-commit@4.7.0 run --all-files --show-diff-on-failure
+      - name: Action pins are commits matching their version comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/check-action-pins.sh
       - name: Bootstrap's apply, dry run and check against recorded GitHub API responses
         run: ./scripts/test-github-settings.sh
       - name: Render every answer set and check the output
