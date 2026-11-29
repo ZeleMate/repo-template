@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0  # Copier renders from a clone of this checkout
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
       - name: Read toolchain versions from the template
         id: versions
         run: |
@@ -49,7 +49,7 @@ jobs:
           RUST_VERSION: ${{ steps.versions.outputs.rust }}
         run: rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt,clippy
       # The Rust checks' tools, as the central rust workflow installs them, so verify runs every check.
-      - uses: taiki-e/install-action@b80e2bb2635f28eb98b9fce1e2f0887e1535c6b2  # v2.90.0
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c  # v2.90.8
         with:
           tool: cargo-nextest,cargo-deny
       # The newest Go the template knows: it builds every answer set, the 1.26-floor ones included.
