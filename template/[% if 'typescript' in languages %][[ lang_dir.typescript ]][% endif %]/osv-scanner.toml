@@ -3,9 +3,9 @@
 # entry gets re-checked. Remove an entry once a fixed version is locked.
 
 [[IgnoredVulns]]
-id = "GHSA-fc5q-39xc-vjpf"
-ignoreUntil = 2026-12-17T00:00:00Z
+id = "GHSA-ghv9-86vm-4v8m"
+ignoreUntil = 2026-12-12T00:00:00Z
 reason = """
-picomatch <= 4.0.7 ReDoS via crafted extglobs; no fixed release yet. It comes in through \
-tinyglobby (typescript-eslint, vite/vitest), dev tooling that only matches the project's own \
-glob patterns, so an attacker would need to edit the repo's config first."""
+cross-spawn < 7.1.0 command injection on Windows when spawning batch files. The fix (7.1.0, \
+2026-11-28) is still inside pnpm's 7-day minimumReleaseAge, so a fresh install resolves 7.0.6 \
+until 2026-12-05. It comes in only through eslint (dev tooling), and CI runs on Linux."""
