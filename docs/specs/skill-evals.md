@@ -19,7 +19,7 @@ Out of scope:
 - More cases for `repo-adopt` and `repo-new`, a `repo-github-setup` case for a repo too old to audit, and a `repo-template-update` case where a new question stops the run.
 - Changing the CI budget or cadence once there are four or five suites. Suites stay on demand, with a cost cap per suite.
 
-**Status (2026-12-04):** built (checklist steps 1–4 and the README). The confirming CI run (step 6) hasn't run yet, so neither new case counts in CI. The optional `git-probe` (step 5) wasn't added.
+**Status (2026-12-04):** built (checklist steps 1–4 and the README), and `audit-finds-drift` passed one local macOS run. The confirming CI run (step 6) hasn't run yet, so neither new case counts in CI. The optional `git-probe` (step 5) wasn't added.
 
 ## 1. Git and a fake `gh` inside the eval sandbox
 
@@ -230,7 +230,7 @@ The research note this decision was going to update, `docs/research/skillevaluat
 
 | Fact | From | Checked at | Found |
 |---|---|---|---|
-| The CLI runs a scaffold in place, so `$0` finds the checkout | [What does the repo-github-setup drift-audit eval case look like?](https://github.com/ZeleMate/repo-template/issues/88) | build step 2. If not, a pinned tag plus recordings kept with the case | Not yet: it needs a paid local run. The scaffold stops with a clear error if `$0` doesn't lead to a template checkout |
+| The CLI runs a scaffold in place, so `$0` finds the checkout | [What does the repo-github-setup drift-audit eval case look like?](https://github.com/ZeleMate/repo-template/issues/88) | build step 2. If not, a pinned tag plus recordings kept with the case | Yes (2026-12-04): a local macOS run of `audit-finds-drift` (1 run, no ablation, Claude Code 2.1.302) rendered `demo-app` from the checkout and scored 1.00 for $0.34, with `01-ran-check` passing, so the agent's zsh found the fake `gh` through `~/.zshenv` |
 | Copier renders `--vcs-ref HEAD` from CI's shallow checkout | this spec | build step 6 | Yes, locally (2026-12-04): a `git clone --depth 1` of the checkout renders with `--vcs-ref HEAD`. Copier only prints a `ShallowCloneWarning` |
 | The agent's bash on the Linux runner loads the run home's `.bashrc`, so it finds the fake `gh`. Non-interactive bash reads no rc file by itself | [Does a fake gh on PATH reach the agent's Bash in an eval run?](https://github.com/ZeleMate/repo-template/issues/87) | build step 6. If not, `audit-finds-drift` runs locally only | Pending the CI run |
 | Git, including `copier update`'s merge, works in the Linux CI sandbox. So far this is inferred from graded behaviour, not a direct probe | [Can a skill eval run use a working git inside the sandbox?](https://github.com/ZeleMate/repo-template/issues/86) | build step 6 (and `git-probe` in CI) | Pending the CI run |
