@@ -16,7 +16,8 @@ Out of scope:
 - Generated repos' own app evals (Inspect AI, `evals.yml`).
 - Pinning Copier in `repo-new` and `repo-adopt`: [Skills run an unpinned Copier with --trust](https://github.com/ZeleMate/repo-template/issues/110).
 - Closing the annotated-tag SHA gap in the template repo's maintenance docs or checks (section 4).
-- More cases for `repo-adopt` and `repo-new`, a `repo-github-setup` case for a repo too old to audit, and a `repo-template-update` case where a new question stops the run. These are still open on the map.
+- More cases for `repo-adopt` and `repo-new`, a `repo-github-setup` case for a repo too old to audit, and a `repo-template-update` case where a new question stops the run.
+- Changing the CI budget or cadence once there are four or five suites. Suites stay on demand, with a cost cap per suite.
 
 **Status (2026-12-04):** specified, not built.
 
