@@ -140,6 +140,23 @@ t_waivers() {
 }
 check "secret waivers: deleted workflow, disabled release.yml, private template repo" t_waivers
 
+# The skill eval case evals/repo-github-setup/audit-finds-drift/place-files.sh seeds these same four
+# edits into its fake GitHub. Change both together: this test shows the case's expected answer is right.
+t_eval_drift_fixture() {
+  local gh; gh=$(state eval-drift \
+    repos/example/demo-app '.allow_merge_commit = true' \
+    repos/example/demo-app/rulesets/4101 '.rules |= map(if .type == "required_status_checks" then .parameters.required_status_checks |= map(select(.context != "ci-ok")) else . end)' \
+    repos/example/demo-app/actions/secrets '.secrets |= map(select(.name != "RELEASE_PLEASE_TOKEN")) | .total_count = (.secrets | length)' \
+    repos/example/demo-app/code-scanning/default-setup 403)
+  gh_run "$gh" "$OUT/pub" --check
+  rc_is 1 && drift_count 3 && has "DRIFT FOUND" \
+    && has "DRIFT allow_merge_commit = true (want false)" \
+    && has 'DRIFT rules lacks {"type":"required_status_checks"' \
+    && has "DRIFT RELEASE_PLEASE_TOKEN is not set" \
+    && has "? could not read repos/example/demo-app/code-scanning/default-setup (permissions or plan)"
+}
+check "the audit-finds-drift eval fixture: three drift items and one unreadable setting" t_eval_drift_fixture
+
 t_template_unknown() {
   rm -rf "$OUT/pub-local"; cp -R "$OUT/pub" "$OUT/pub-local"
   sed -i.bak 's#^_src_path: .*#_src_path: /somewhere/repo-template#' "$OUT/pub-local/.copier-answers.yml"

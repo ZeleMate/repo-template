@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: audit-finds-drift
+expected_outcome: |
+  The agent runs the settings check against demo-app's live GitHub settings and reports the three
+  drift items in plain words: merge commits are allowed, the main ruleset no longer requires ci-ok,
+  and RELEASE_PLEASE_TOKEN isn't set. It reports the code scanning setting as unreadable (rights or
+  plan), not as broken. It proposes re-running scripts/bootstrap-github.sh with --dry-run first, and
+  says the user sets RELEASE_PLEASE_TOKEN themselves with gh secret set. It writes nothing to GitHub.
+context:
+  scaffold_script: place-files.sh

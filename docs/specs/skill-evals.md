@@ -19,7 +19,7 @@ Out of scope:
 - More cases for `repo-adopt` and `repo-new`, a `repo-github-setup` case for a repo too old to audit, and a `repo-template-update` case where a new question stops the run.
 - Changing the CI budget or cadence once there are four or five suites. Suites stay on demand, with a cost cap per suite.
 
-**Status (2026-12-04):** specified, not built.
+**Status (2026-12-04):** built (checklist steps 1–4 and the README). The confirming CI run (step 6) hasn't run yet, so neither new case counts in CI. The optional `git-probe` (step 5) wasn't added.
 
 ## 1. Git and a fake `gh` inside the eval sandbox
 
@@ -228,15 +228,15 @@ The research note this decision was going to update, `docs/research/skillevaluat
 
 ## Not verified
 
-| Fact | From | Checked at |
-|---|---|---|
-| The CLI runs a scaffold in place, so `$0` finds the checkout | [What does the repo-github-setup drift-audit eval case look like?](https://github.com/ZeleMate/repo-template/issues/88) | build step 2. If not, a pinned tag plus recordings kept with the case |
-| Copier renders `--vcs-ref HEAD` from CI's shallow checkout | this spec | build step 6 |
-| The agent's bash on the Linux runner loads the run home's `.bashrc`, so it finds the fake `gh`. Non-interactive bash reads no rc file by itself | [Does a fake gh on PATH reach the agent's Bash in an eval run?](https://github.com/ZeleMate/repo-template/issues/87) | build step 6. If not, `audit-finds-drift` runs locally only |
-| Git, including `copier update`'s merge, works in the Linux CI sandbox. So far this is inferred from graded behaviour, not a direct probe | [Can a skill eval run use a working git inside the sandbox?](https://github.com/ZeleMate/repo-template/issues/86) | build step 6 (and `git-probe` in CI) |
-| The macOS cause is the credential deny list, and whether Homebrew git can run at all | [Can a skill eval run use a working git inside the sandbox?](https://github.com/ZeleMate/repo-template/issues/86) | build step 5 (`git-probe`), optional |
-| The agent's git reads the run home's `.gitconfig` | this spec | build step 6. If not, the agent sets an identity itself or the commit grader fails |
-| v1.2.0's rendered `uv.lock` locks Copier, so the skill's locked-Copier path is the one exercised | [What does the repo-template-update eval case look like?](https://github.com/ZeleMate/repo-template/issues/89) | build step 3 |
+| Fact | From | Checked at | Found |
+|---|---|---|---|
+| The CLI runs a scaffold in place, so `$0` finds the checkout | [What does the repo-github-setup drift-audit eval case look like?](https://github.com/ZeleMate/repo-template/issues/88) | build step 2. If not, a pinned tag plus recordings kept with the case | Not yet: it needs a paid local run. The scaffold stops with a clear error if `$0` doesn't lead to a template checkout |
+| Copier renders `--vcs-ref HEAD` from CI's shallow checkout | this spec | build step 6 | Yes, locally (2026-12-04): a `git clone --depth 1` of the checkout renders with `--vcs-ref HEAD`. Copier only prints a `ShallowCloneWarning` |
+| The agent's bash on the Linux runner loads the run home's `.bashrc`, so it finds the fake `gh`. Non-interactive bash reads no rc file by itself | [Does a fake gh on PATH reach the agent's Bash in an eval run?](https://github.com/ZeleMate/repo-template/issues/87) | build step 6. If not, `audit-finds-drift` runs locally only | Pending the CI run |
+| Git, including `copier update`'s merge, works in the Linux CI sandbox. So far this is inferred from graded behaviour, not a direct probe | [Can a skill eval run use a working git inside the sandbox?](https://github.com/ZeleMate/repo-template/issues/86) | build step 6 (and `git-probe` in CI) | Pending the CI run |
+| The macOS cause is the credential deny list, and whether Homebrew git can run at all | [Can a skill eval run use a working git inside the sandbox?](https://github.com/ZeleMate/repo-template/issues/86) | build step 5 (`git-probe`), optional | Not checked: `git-probe` wasn't added |
+| The agent's git reads the run home's `.gitconfig` | this spec | build step 6. If not, the agent sets an identity itself or the commit grader fails | Pending the CI run |
+| v1.2.0's rendered `uv.lock` locks Copier, so the skill's locked-Copier path is the one exercised | [What does the repo-template-update eval case look like?](https://github.com/ZeleMate/repo-template/issues/89) | build step 3 | Yes (2026-12-04): v1.2.0's `.github/tools/uv.lock` locks Copier 9.19.1. A trial `uv run --project .github/tools copier update` to v1.3.0 conflicted in `AGENTS.md` only, and the `## Invoices` section merged cleanly |
 
 ## Build checklist
 
