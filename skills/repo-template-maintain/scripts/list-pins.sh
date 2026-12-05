@@ -65,6 +65,8 @@ echo "# Copier (generated repos lock it in .github/tools/uv.lock, which Dependab
 copier_latest=$(curl -fsS https://pypi.org/pypi/copier/json 2>/dev/null | jq -r '.info.version // "?"')
 copier_floor=$(grep -oE '"copier>=[0-9][0-9.]*"' template/.github/tools/pyproject.toml.jinja | grep -oE '[0-9][0-9.]*')
 row tool "copier (.github/tools floor)" "${copier_floor:-?}" "${copier_latest:-?}" "template/.github/tools/pyproject.toml.jinja"
+skill_pins=$(grep -rhoE 'uvx copier@[0-9][0-9.]*' skills | sed 's/.*@//' | sort -u | paste -sd, -)
+row tool "copier (skills' uvx pin)" "${skill_pins:-?}" "${copier_latest:-?}" "skills/{repo-new,repo-adopt,repo-template-update}/SKILL.md (one version, at or above the floor)"
 min_copier=$(sed -nE 's/^_min_copier_version: *"?([0-9.]+)"?.*/\1/p' copier.yml)
 row tool "copier (_min_copier_version)" "${min_copier:-?}" "-" "copier.yml (raise only for a new Copier feature; at most ${copier_floor:-the tools floor})"
 

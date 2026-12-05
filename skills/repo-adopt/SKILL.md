@@ -49,8 +49,10 @@ Draft the answers from the survey (visibility, owner and slug come from GitHub; 
 Resolve the template source and tag as in `template-source.md`, write the answers file, then:
 
 ```bash
-uvx copier copy --trust --defaults --data-file <answers.yml> --vcs-ref <tag> <source> <scratch>/rendered
+uvx copier@9.19.1 copy --trust --defaults --data-file <answers.yml> --vcs-ref <tag> <source> <scratch>/rendered
 ```
+
+Keep the `@9.19.1` pin: `--trust` lets Copier run the template's tasks, so run the version the template's maintainers checked, not whatever PyPI serves today.
 
 The post-generation tasks create fresh lockfiles in the scratch copy. Those are for an empty project; don't copy them over the repo's real lockfiles.
 
