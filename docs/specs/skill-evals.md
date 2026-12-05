@@ -19,7 +19,7 @@ Out of scope:
 - More cases for `repo-adopt` and `repo-new`, a `repo-github-setup` case for a repo too old to audit, and a `repo-template-update` case where a new question stops the run.
 - Changing the CI budget or cadence once there are four or five suites. Suites stay on demand, with a cost cap per suite.
 
-**Status (2026-12-04):** built (checklist steps 1–4 and the README), and `audit-finds-drift` passed one local macOS run. The confirming CI run (step 6) hasn't run yet, so neither new case counts in CI. The optional `git-probe` (step 5) wasn't added.
+**Status (2026-12-05):** built. Both new cases passed their confirming CI runs and count in CI. At 3 runs per arm, `audit-finds-drift` scores 0.87 with the plugin vs 0.80 without, and `update-keeps-local-edits` 0.97 vs 0.77. The optional `git-probe` (step 5) wasn't added.
 
 ## 1. Git and a fake `gh` inside the eval sandbox
 
