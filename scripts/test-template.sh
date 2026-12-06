@@ -184,7 +184,7 @@ deny, ask = s["permissions"]["deny"], s["permissions"]["ask"]
 langs = {l["id"] for l in json.loads((d / ".github/language-profiles.json").read_text())["languages"]}
 want = ["Edit(**/uv.lock)"]
 want += [f"Bash({r})" for r in (
-    "git push *--force*", "git push -f *", "git push * -f", "git push * +*",
+    "git push *--force*", "git push -f *", "git push * -f", "git push * -f *", "git push * +*",
     "gh api -X DELETE *", "gh api --method DELETE *", "gh api * -X DELETE*", "gh api * --method DELETE*", "gh api *actions/secrets*")]
 want += [f"Bash({t} {r})" for t in ("npm", "pnpm", "uv", "cargo") for r in ("publish *", "* publish", "* publish *")]
 locks = {"typescript": "Edit(**/pnpm-lock.yaml)", "rust": "Edit(**/Cargo.lock)", "go": "Edit(**/go.sum)"}
@@ -219,6 +219,7 @@ ask gh -R o/r pr merge 5
 ask git -C . push origin main
 pass git -C . status
 pass git push origin main
+pass git push origin -f main
 pass gh api repos/o/r/releases
 pass bash -c 'echo hi'
 pass cp .env.example .env
@@ -230,6 +231,10 @@ deny bash -c 'set -e\nnpm publish'
 deny # don't stop at a comment\ngit -C . push --force 2>&1 | tail -3
 deny git -C . push origin main -f 2>&1 | tail -3
 deny git -C . push origin main -f > push.log
+deny git -C . push origin -f main
+deny git -C . push origin main -f
+deny git -C . push origin --force main
+deny git -C . push origin main --force
 deny git -C . push origin main && npm "publish"
 deny gh api -Xdelete repos/o/r
 pass git commit -m "fix: say why git push -f; npm publish 'x' && co are denied"

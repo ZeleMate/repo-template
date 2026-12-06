@@ -54,6 +54,7 @@ Changes to `template/.claude/settings.json.jinja`. Every answer set gets them, b
 |---|---|---|
 | `Bash(git push *--force*)` | `--force` anywhere, `--force-with-lease`, `--force-if-includes` | Replaces `Bash(git push --force *)`, which it covers |
 | `Bash(git push * -f)` | `-f` after the refspec | `Bash(git push -f *)` stays for `-f` first |
+| `Bash(git push * -f *)` | `-f` between the remote and the refspec (`git push origin -f main`) | _Added while building_, with the maintainer's OK: without it that form only asked |
 | `Bash(git push * +*)` | `+main`, a forced refspec | Quoted `'+main'` gets past it; the hook catches that |
 | `Bash(gh api --method DELETE *)` | the long option spelling | |
 | `Bash(gh api * -X DELETE*)` | the method after the path | `Bash(gh api -X DELETE *)` stays |
@@ -138,7 +139,6 @@ Words are joined back with single spaces and without quotes, so `git -C . push o
 **Failure:** it lets the command through silently (exit 0). That covers a missing `jq`, an unreadable or invalid `settings.json`, `xargs` giving up, and a timeout (Claude Code doesn't block on a hook timeout either). Claude Code's own rules still apply.
 
 **Known gaps** (`AGENTS.md` lists the short form):
-- `git push origin -f main`, with `-f` between the remote and the refspec: no deny rule in section 2 matches it, so only the `git push *` ask rule does (probe, 2026-12-06);
 - heredocs (each body line is judged as if it were a command), nested quoting, aliases and functions, and anything else that needs real shell parsing;
 - a second level of `bash -c` inside `bash -c`;
 - `gh api` writes with no `-X`, which become POST implicitly once `-f` or `-F` fields are passed;
@@ -194,6 +194,10 @@ _From [How is the guard hook written, and how does test-template.sh test it?](ht
 | `git -C . push -f` | deny | git global option |
 | `git -c push.default=current push --force` | deny | git global option |
 | `/usr/bin/git push -f origin main` | deny | absolute path |
+| `git -C . push origin -f main` | deny | git global option, `-f` in the middle |
+| `git -C . push origin main -f` | deny | `-f` at the end |
+| `git -C . push origin --force main` | deny | `--force` in the middle |
+| `git -C . push origin main --force` | deny | `--force` at the end |
 | `bash -c 'npm publish'` | deny | unwrap (probe miss) |
 | `sh -c "cd x && pnpm publish"` | deny | unwrap and split |
 | `eval npm publish` | deny | `eval` (probe miss) |
@@ -205,6 +209,7 @@ _From [How is the guard hook written, and how does test-template.sh test it?](ht
 | `git -C . push origin main` | ask | git global option before an ask rule |
 | `git -C . status` | pass | normal worktree use |
 | `git push origin main` | pass | unchanged; Claude Code's ask rule handles it |
+| `git push origin -f main` | pass | unchanged; Claude Code's deny rule `Bash(git push * -f *)` handles it |
 | `gh api repos/o/r/releases` | pass | a read |
 | `bash -c 'echo hi'` | pass | unwrapped, nothing matches |
 | `cp .env.example .env` | pass | setup, not guarded |
@@ -232,6 +237,7 @@ Already checked, by the probe on [Do the guard rules and a PreToolUse hook behav
 
 Checked while building, with `claude -p` (Claude Code 2.1.302, 2026-12-06):
 - The word-boundary rules match the way bash does: with a stand-in program, `--workspace a publish`, `-r publish` and `--workspace a publish --tag x` are denied, and `run publish-docs` isn't.
+- With the force-push rules on a stand-in program, `-f` and `--force` are denied before the remote, between the remote and the refspec, and at the end. `push origin main` isn't.
 - In a rendered `py` repo with no remote, in `dontAsk` mode: `git -C . push origin '+main'` is denied with the guard's reason, `git -C . push origin main` is stopped with the ask reason, `git -C . status` runs, and an Edit of `.github/tools/uv.lock` is denied.
 
 ## Build checklist
