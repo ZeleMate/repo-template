@@ -12,7 +12,7 @@ Out of scope:
 - Guard hooks for this template repo itself.
 - Claude Code's OS sandbox settings in generated repos.
 
-**Status (2026-12-06):** built, not released. The interactive live check (step 4 of the [build checklist](#build-checklist)) is outstanding; a headless run passed. Where building settled a detail, the section says _settled while building_.
+**Status (2026-12-06):** built, not released. The live check (step 4 of the [build checklist](#build-checklist)) passed. Where building settled a detail, the section says _settled while building_.
 
 ## 1. What the guards are for
 
@@ -226,8 +226,6 @@ Plus one check per answer set that the rendered `settings.json` contains every r
 | Fact | From | Checked by |
 |---|---|---|
 | BSD `xargs` (macOS) and GNU `xargs` (Linux) split the table's commands identically | section 3 | `test-template.sh`, locally (macOS) and in CI (Linux), step 3 |
-| The hook adds no noticeable delay to Bash calls. Timed alone on macOS, it takes about 20 ms for a short command and 2 s for a 200 KB heredoc | section 3 | the live check, step 4 |
-| A real interactive session shows the hook's ask prompt and deny reason as described | sections 2 and 3 | the live check, step 4 |
 | `copier update` recreates a `guard.sh` that a repo deleted | section 4 | left open; the docs point at `settings.json` instead |
 
 Already checked, by the probe on [Do the guard rules and a PreToolUse hook behave as the docs say?](https://github.com/ZeleMate/repo-template/issues/98):
@@ -239,6 +237,11 @@ Checked while building, with `claude -p` (Claude Code 2.1.302, 2026-12-06):
 - The word-boundary rules match the way bash does: with a stand-in program, `--workspace a publish`, `-r publish` and `--workspace a publish --tag x` are denied, and `run publish-docs` isn't.
 - With the force-push rules on a stand-in program, `-f` and `--force` are denied before the remote, between the remote and the refspec, and at the end. `push origin main` isn't.
 - In a rendered `py` repo with no remote, in `dontAsk` mode: `git -C . push origin '+main'` is denied with the guard's reason, `git -C . push origin main` is stopped with the ask reason, `git -C . status` runs, and an Edit of `.github/tools/uv.lock` is denied.
+
+Live check (interactive, folder trusted, Claude Code 2.1.302, 2026-12-06), in a repo generated from the branch:
+- `git -C . push origin '+main'` is denied with the guard's reason, and an Edit of `.github/tools/uv.lock` is denied.
+- `gh -R o/r pr merge 1` shows a prompt with the guard's reason and waits for an answer, in auto mode too. The agent isn't told about a prompt that was accepted: it sees only the command's own output and may report that no guard fired.
+- The hook took 26 ms and 59 ms on the two `gh` calls. Timed alone, a short command takes about 20 ms and a 200 KB heredoc about 2 s.
 
 ## Build checklist
 
