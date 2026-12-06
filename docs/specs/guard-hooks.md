@@ -225,7 +225,6 @@ Plus one check per answer set that the rendered `settings.json` contains every r
 
 | Fact | From | Checked by |
 |---|---|---|
-| BSD `xargs` (macOS) and GNU `xargs` (Linux) split the table's commands identically | section 3 | `test-template.sh`, locally (macOS) and in CI (Linux), step 3 |
 | `copier update` recreates a `guard.sh` that a repo deleted | section 4 | left open; the docs point at `settings.json` instead |
 
 Already checked, by the probe on [Do the guard rules and a PreToolUse hook behave as the docs say?](https://github.com/ZeleMate/repo-template/issues/98):
@@ -237,6 +236,7 @@ Checked while building, with `claude -p` (Claude Code 2.1.302, 2026-12-06):
 - The word-boundary rules match the way bash does: with a stand-in program, `--workspace a publish`, `-r publish` and `--workspace a publish --tag x` are denied, and `run publish-docs` isn't.
 - With the force-push rules on a stand-in program, `-f` and `--force` are denied before the remote, between the remote and the refspec, and at the end. `push origin main` isn't.
 - In a rendered `py` repo with no remote, in `dontAsk` mode: `git -C . push origin '+main'` is denied with the guard's reason, `git -C . push origin main` is stopped with the ask reason, `git -C . status` runs, and an Edit of `.github/tools/uv.lock` is denied.
+- BSD `xargs` (macOS) and GNU `xargs` (Linux) split the table's commands the same way: every row passes locally and in CI.
 
 Live check (interactive, folder trusted, Claude Code 2.1.302, 2026-12-06), in a repo generated from the branch:
 - `git -C . push origin '+main'` is denied with the guard's reason, and an Edit of `.github/tools/uv.lock` is denied.
