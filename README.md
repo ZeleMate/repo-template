@@ -66,7 +66,7 @@ A weekly workflow in each generated repo opens an issue when a new template tag 
 | Publishes releases? | Adds trusted-publishing jobs (PyPI / npm / crates.io) and, for Go, cross-compiled binaries on the GitHub release; attestations, immutable releases |
 | AI reviewers | Claude Code Action and/or CodeRabbit |
 | Quality platform | none / SonarQube Cloud |
-| Toolchain details | Python version and type checker (pyright/mypy), Node LTS, ESLint/Oxlint, Rust toolchain and MSRV, minimum Go version and Go module path |
+| Toolchain details | Python version and type checker (pyright/mypy), Node LTS, TypeScript linter (Oxlint/ESLint), Rust toolchain and MSRV, minimum Go version and Go module path |
 
 ## What you get, and why
 
@@ -88,7 +88,7 @@ A weekly workflow in each generated repo opens an issue when a new template tag 
 | Agent config | `AGENTS.md` (canonical) + `CLAUDE.md` importing it; `.claude/settings.json` deny rules + formatter hook | — |
 | Agentic app safety | Threat model keyed to OWASP LLM Top 10 2026 + Agentic Top 10; agent policy; Inspect AI evals (mock on PRs, real model nightly) | promptfoo |
 | Python | uv + `uv.lock` (7-day `exclude-newer`), Ruff, pyright/mypy strict, pytest + Hypothesis, coverage | — |
-| TypeScript | pnpm (7-day `minimumReleaseAge`, `trustPolicy`), ESLint + typescript-eslint strict / Oxlint, Prettier, Vitest + fast-check | — |
+| TypeScript | pnpm (7-day `minimumReleaseAge`, `trustPolicy`), type-aware Oxlint with the typescript-eslint strict rules ([ADR 0007](docs/adr/0007-oxlint-as-the-default-typescript-linter.md)), Prettier, Vitest + fast-check | ESLint + typescript-eslint strict (`ts_linter: eslint`) |
 | Rust | pinned `rust-toolchain.toml`, clippy `-D warnings`, nextest, cargo-deny, proptest, `unsafe` forbidden | — |
 | Go | every minor from `go.mod`'s floor to the newest, golangci-lint v2 (standard + gosec, errorlint), `go test -race`, native fuzz tests, govulncheck | GoReleaser (single-language repos only) |
 | Coverage | 80% overall (Badge silver), **90% on changed lines** in PRs (diff-cover) | Codecov |

@@ -41,7 +41,7 @@ Draft the answers from the survey (visibility, owner and slug come from GitHub; 
 
 - A tool swap that's mostly config (mypy → pyright, adding Ruff, npm → pnpm) is usually worth it.
 - A swap that touches lots of code or habits (Poetry → uv with many extras, Jest → Vitest with heavy mocks) can be its own follow-up PR; keep their tool and wire it into the template's CI job for now.
-- **A repo that keeps its whole stack becomes a baseline repo.** If the repo doesn't use uv, Ruff and strict typing for Python, or pnpm, ESLint and Vitest for TypeScript, and the user doesn't want to migrate, answer `languages: []` and name its package ecosystems in `extra_ecosystems`. The template then writes no toolchain, release or ops files, and the repo's own CI jobs move into `.github/workflows/ci-local.yml` (step 4). This is the usual answer for an existing repo; the full template fits a repo already on the template's toolchain.
+- **A repo that keeps its whole stack becomes a baseline repo.** If the repo doesn't use uv, Ruff and strict typing for Python, or pnpm, Oxlint or ESLint, and Vitest for TypeScript, and the user doesn't want to migrate, answer `languages: []` and name its package ecosystems in `extra_ecosystems`. The template then writes no toolchain, release or ops files, and the repo's own CI jobs move into `.github/workflows/ci-local.yml` (step 4). This is the usual answer for an existing repo; the full template fits a repo already on the template's toolchain.
 - Never silently drop an existing CI job or check. If the template has no equivalent, keep it in their workflow and make it a dependency of `ci-ok`.
 
 ## 3. Render to a scratch folder

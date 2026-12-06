@@ -192,9 +192,9 @@ node_version:
 
 ts_linter:
   type: str
-  help: TypeScript linter (ESLint + typescript-eslint is the default; Oxlint is faster)
-  choices: [eslint, oxlint]
-  default: eslint
+  help: TypeScript linter (type-aware Oxlint is the default; ESLint + typescript-eslint is the fallback for ESLint-only plugins)
+  choices: [oxlint, eslint]
+  default: oxlint
   when: "[[ 'typescript' in languages ]]"
 
 rust_toolchain:

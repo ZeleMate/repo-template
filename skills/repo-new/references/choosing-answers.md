@@ -60,7 +60,7 @@ Only asked for the chosen languages. Defaults are sensible; change them only on 
 | `python_max_version` | empty | Newest supported minor; caps `requires-python` and the CI matrix. Set it when a dependency doesn't support the newest Python yet |
 | `python_type_checker` | pyright | or mypy; both strict |
 | `node_version` | 26 | 24 or 26 (LTS majors) |
-| `ts_linter` | eslint | or oxlint (faster, fewer rules) |
+| `ts_linter` | oxlint | Type-aware, with nearly the same rules as the ESLint config. Pick eslint (+ typescript-eslint) for a repo that needs ESLint-only plugins |
 | `rust_toolchain` | 1.99.0 | pinned in `rust-toolchain.toml` |
 | `rust_msrv` | 1.97 | `rust-version` in Cargo.toml |
 | `go_version` | 1.26 | Minimum Go, the `go` line in `go.mod`; CI tests every minor from it up to the newest the template knows |
@@ -95,5 +95,5 @@ publishes: false
 ai_reviewers: [claude]
 quality_platform: none
 python_type_checker: pyright
-ts_linter: eslint
+ts_linter: oxlint
 ```

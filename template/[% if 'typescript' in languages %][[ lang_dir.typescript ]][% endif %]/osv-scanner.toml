@@ -3,18 +3,10 @@
 # entry gets re-checked. Remove an entry once a fixed version is locked.
 
 [[IgnoredVulns]]
-id = "GHSA-ghv9-86vm-4v8m"
-ignoreUntil = 2026-12-12T00:00:00Z
+id = "GHSA-3924-r96c-gp9w"
+ignoreUntil = 2026-12-09T00:00:00Z
 reason = """
-cross-spawn < 7.1.0 command injection on Windows when spawning batch files. The fix (7.1.0, \
-2026-11-28) is still inside pnpm's 7-day minimumReleaseAge, so a fresh install resolves 7.0.6 \
-until 2026-12-05. It comes in only through eslint (dev tooling), and CI runs on Linux."""
-
-[[IgnoredVulns]]
-id = "GHSA-m6qr-m48x-3xhh"
-ignoreUntil = 2026-12-12T00:00:00Z
-reason = """
-cross-spawn < 7.1.0 argument injection on Windows (backslashes before a double quote), \
-published 2026-12-04. Same fix and same wait as GHSA-ghv9-86vm-4v8m: 7.1.0 is inside pnpm's \
-7-day minimumReleaseAge until 2026-12-05. It comes in only through eslint (dev tooling), and \
-CI runs on Linux."""
+minimatch 11.0.6 to 11.0.9 can share a cached matcher between callers when one passes a \
+__proto__ option (low severity). The fix (11.0.10, 2026-11-30) is still inside pnpm's 7-day \
+minimumReleaseAge, so a fresh install resolves 11.0.9 until 2026-12-07. It comes in only \
+through the ESLint choice (dev tooling), which matches the repo's own glob patterns."""
