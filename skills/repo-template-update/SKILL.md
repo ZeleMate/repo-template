@@ -43,7 +43,7 @@ To change an existing answer (say, the repo went public), pass it with `-d` too;
 ### TypeScript
 
 - **Re-lock after every update that changes `package.json` or `pnpm-workspace.yaml`**, even without a conflict: run the `lock` command from `.github/language-profiles.json`. `copier update` doesn't do it, and CI's `pnpm install --frozen-lockfile` fails on a stale lock.
-- **The release after v1.3.1 drops the `minimatch` override and the `cross-spawn` OSV ignores.** A repo that stays on ESLint also runs `pnpm update --lockfile-only eslint @eslint/js typescript-eslint cross-spawn`, because a plain re-lock keeps the old, vulnerable versions.
+- **v2.0.0 drops the `minimatch` override.** A repo that stays on ESLint also runs `pnpm update --lockfile-only eslint @eslint/js typescript-eslint cross-spawn`, because a plain re-lock keeps the old, vulnerable versions.
 - **Switch the linter** with `-d ts_linter=oxlint` (the default for new repos) or `-d ts_linter=eslint`. An update without it keeps the recorded linter. The switch swaps `eslint.config.js` and `.oxlintrc.json`, so carry the repo's own rules over, re-lock, and fix what `pnpm run lint` finds.
 
 ### Changing `languages`, especially to `[]`
