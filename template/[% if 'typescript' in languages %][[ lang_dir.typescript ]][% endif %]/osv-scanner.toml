@@ -1,3 +1,12 @@
 # OSV-Scanner's accept list for pnpm-lock.yaml (the central security workflow scans it).
 # Every entry has a reason and an ignoreUntil date, after which the scan fails again and the
 # entry gets re-checked. Remove an entry once a fixed version is locked.
+
+[[IgnoredVulns]]
+id = "GHSA-3924-r96c-gp9w"
+ignoreUntil = 2026-12-09T00:00:00Z
+reason = """
+minimatch 11.0.6 to 11.0.9 can share a cached matcher between callers when one passes a \
+__proto__ option (low severity). The fix (11.0.10, 2026-11-30) is still inside pnpm's 7-day \
+minimumReleaseAge, so a fresh install resolves 11.0.9 until 2026-12-07. It comes in only \
+through the ESLint choice (dev tooling), which matches the repo's own glob patterns."""
