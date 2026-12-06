@@ -253,7 +253,7 @@ _skip_if_exists:
 
 # ---------------------------------------------------------------- post-generation (local only)
 _tasks:
-  - command: chmod +x scripts/bootstrap-github.sh .claude/hooks/format.sh
+  - command: chmod +x scripts/bootstrap-github.sh .claude/hooks/format.sh .claude/hooks/guard.sh
   - command: uv lock --project .github/tools
     when: "[[ _copier_operation == 'copy' ]]"
   # Each managed language's lock step (includes/languages.json), in its folder.

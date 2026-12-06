@@ -12,7 +12,7 @@ Out of scope:
 - Guard hooks for this template repo itself.
 - Claude Code's OS sandbox settings in generated repos.
 
-**Status (2026-11-28):** specified, not built.
+**Status (2026-12-06):** built, not released. The interactive live check (step 4 of the [build checklist](#build-checklist)) is outstanding; a headless run passed. Where building settled a detail, the section says _settled while building_.
 
 ## 1. What the guards are for
 
@@ -67,7 +67,7 @@ Changes to `template/.claude/settings.json.jinja`. Every answer set gets them, b
 | `Edit(**/Cargo.lock)` | | Only with `'rust' in languages` |
 | `Edit(**/go.sum)` | | Only with `'go' in languages` |
 
-Render the lockfile rules from the managed languages rather than as four `if`s, so adding a language through `copier update` adds its rule. A repo's own lockfiles that the template doesn't manage (`poetry.lock`, `bun.lock`) get no rule; the repo can add one.
+Render the lockfile rules from the managed languages rather than as four `if`s, so adding a language through `copier update` adds its rule. The name comes from the `lockfile` field of the language's profile (`includes/languages.json`). A repo's own lockfiles that the template doesn't manage (`poetry.lock`, `bun.lock`) get no rule; the repo can add one.
 
 **`ask`, new:** `Edit(./.copier-answers.yml)`. Not deny, because `repo-adopt` legitimately fixes `_src_path`. Copier writes the file through Bash, so `copier update` never hits this rule.
 
@@ -111,17 +111,18 @@ _From [How is the guard hook written, and how does test-template.sh test it?](ht
 jq -r --arg k deny '.permissions[$k][]? | select(startswith("Bash(")) | ltrimstr("Bash(") | rtrimstr(")")'
 ```
 
-It reads the same for `ask`. Each pattern is matched with bash's `[[ $cmd == $pattern ]]`, with `$pattern` unquoted so bash treats it as a pattern. The script must run under bash (`#!/usr/bin/env bash`), because zsh would compare the text literally. Claude Code rules use only `*`, which bash patterns treat the same way. Claude Code's trailing ` *` also matches the bare command (`Bash(git push *)` matches `git push`), so a pattern that ends in ` *` is tried a second time without that ending. Using one source means the hook and the rules can't drift apart, and rules a repo adds are covered too. Only the project's `settings.json` is read, not `settings.local.json` or the user's settings.
+It reads the same for `ask`. Each pattern is matched with bash's `[[ $cmd == $pattern ]]`, with `$pattern` unquoted so bash treats it as a pattern. The script must run under bash (`#!/usr/bin/env bash`), because zsh would compare the text literally. Claude Code rules use only `*`, which bash patterns treat the same way. Claude Code's trailing ` *` also matches the bare command (`Bash(git push *)` matches `git push`), so a pattern that ends in ` *` is tried a second time without that ending. The older spelling `Bash(git push:*)`, which a repo's own rules may use, is read as `Bash(git push *)`. Using one source means the hook and the rules can't drift apart, and rules a repo adds are covered too. Only the project's `settings.json` is read, not `settings.local.json` or the user's settings.
 
 **Normalization.** Claude Code's rules have already judged the command as written, so the hook re-checks only the **parts that normalizing changed**. For each part, it never runs or expands anything, and `$(…)` stays as text:
-1. **Split** on `&&`, `||`, `;`, `|`, `&` and newlines.
+1. **Split** on `&&`, `||`, `;`, `|`, `&` and newlines. _Settled while building:_ only outside quotes, or `sh -c "cd x && pnpm publish"` would fall apart before step 3. The `&` of a redirect (`2>&1`) doesn't split, and comments are dropped, because an apostrophe in one would read as an open quote.
 2. **Split each part into words** with `xargs printf '%s\n'`, which handles single quotes, double quotes and backslashes without running anything. If `xargs` gives up (unbalanced quotes), skip that part.
-3. **Unwrap** `bash -c`, `sh -c` and `zsh -c` (take the quoted string) and `eval …`, one level deep. Normalize the result again from step 1.
+3. **Unwrap** `bash -c`, `sh -c` and `zsh -c` (take the quoted string) and `eval …`, one level deep. Normalize the result again from step 1. _Settled while building:_ this happens after steps 4 and 5, so `timeout 60 bash -c '…'` and `/bin/bash -c '…'` are unwrapped too, and other shell options may come with `-c` (`bash -lc`, `bash -euo pipefail -c`).
 4. **Strip** leading `VAR=value`, `env` and its assignments, `sudo` and its flags, and Claude Code's wrapper list: `timeout <d>`, `time`, `nice [-n N]`, `nohup`, `stdbuf <opts>`, `command`, `builtin`, `noglob`, and bare `xargs`.
 5. **Program path to its name:** `/usr/bin/git` becomes `git`.
 6. **Drop global options.**
    - git: `-C <dir>`, `-c <k=v>`, `--git-dir[=]<d>`, `--work-tree[=]<d>`, `--no-pager`.
-   - gh: `-R <x>`, `--repo[=]<x>`.
+   - gh: `-R <x>`, `--repo[=]<x>`, wherever they stand (`gh pr -R o/r merge 5`).
+   - _Settled while building:_ redirects (`2>&1`, `> log`) are dropped just before this. Claude Code's rules ignore them too (probe, 2026-12-06).
 7. **Upper-case the HTTP method** after `-X` or `--method`, and split `-X<method>` or `--method=<method>` into two words first, so `-Xdelete` becomes `-X DELETE`.
 
 Words are joined back with single spaces and without quotes, so `git -C . push origin '+main'` becomes `git push origin +main`.
@@ -137,7 +138,8 @@ Words are joined back with single spaces and without quotes, so `git -C . push o
 **Failure:** it lets the command through silently (exit 0). That covers a missing `jq`, an unreadable or invalid `settings.json`, `xargs` giving up, and a timeout (Claude Code doesn't block on a hook timeout either). Claude Code's own rules still apply.
 
 **Known gaps** (`AGENTS.md` lists the short form):
-- heredocs, nested quoting, aliases and functions, and anything else that needs real shell parsing;
+- `git push origin -f main`, with `-f` between the remote and the refspec: no deny rule in section 2 matches it, so only the `git push *` ask rule does (probe, 2026-12-06);
+- heredocs (each body line is judged as if it were a command), nested quoting, aliases and functions, and anything else that needs real shell parsing;
 - a second level of `bash -c` inside `bash -c`;
 - `gh api` writes with no `-X`, which become POST implicitly once `-f` or `-F` fields are passed;
 - everything in section 1's "not guarded" table.
@@ -210,15 +212,16 @@ _From [How is the guard hook written, and how does test-template.sh test it?](ht
 | `git push origin 'unbalanced` | pass | `xargs` gives up, so it fails open |
 | `git -C . push -f`, with `jq` removed from `PATH` | pass | fails open |
 
+The script has a few more rows for the details settled while building: wrappers before `bash -lc`, newlines inside quotes, comments, redirects, `-Xdelete`, and separators inside a quoted commit message.
+
 Plus one check per answer set that the rendered `settings.json` contains every rule in section 2 that applies to it, and that a baseline repo has `Edit(**/uv.lock)` but not `Edit(**/pnpm-lock.yaml)`. No Claude Code call is needed, so the test is free and runs in the template's CI as it is.
 
 ## Not verified
 
 | Fact | From | Checked by |
 |---|---|---|
-| Claude Code matches the word-boundary rules `Bash(npm * publish)` and `Bash(npm * publish *)` the way bash does: it denies `npm --workspace a publish` and lets `npm run publish-docs` through. The probe tested only `* publish*` | section 2 | a `claude -p` run like the probe's, step 3 |
 | BSD `xargs` (macOS) and GNU `xargs` (Linux) split the table's commands identically | section 3 | `test-template.sh`, locally (macOS) and in CI (Linux), step 3 |
-| The hook adds no noticeable delay to Bash calls | section 3 | the live check, step 4 |
+| The hook adds no noticeable delay to Bash calls. Timed alone on macOS, it takes about 20 ms for a short command and 2 s for a 200 KB heredoc | section 3 | the live check, step 4 |
 | A real interactive session shows the hook's ask prompt and deny reason as described | sections 2 and 3 | the live check, step 4 |
 | `copier update` recreates a `guard.sh` that a repo deleted | section 4 | left open; the docs point at `settings.json` instead |
 
@@ -226,6 +229,10 @@ Already checked, by the probe on [Do the guard rules and a PreToolUse hook behav
 - The rule patterns, case sensitivity, prefixes and quoting.
 - A hook's exit-2 deny holds in `default`, `acceptEdits`, `dontAsk`, `auto` and `bypassPermissions`.
 - `Edit(**/uv.lock)` also stops Write.
+
+Checked while building, with `claude -p` (Claude Code 2.1.302, 2026-12-06):
+- The word-boundary rules match the way bash does: with a stand-in program, `--workspace a publish`, `-r publish` and `--workspace a publish --tag x` are denied, and `run publish-docs` isn't.
+- In a rendered `py` repo with no remote, in `dontAsk` mode: `git -C . push origin '+main'` is denied with the guard's reason, `git -C . push origin main` is stopped with the ask reason, `git -C . status` runs, and an Edit of `.github/tools/uv.lock` is denied.
 
 ## Build checklist
 

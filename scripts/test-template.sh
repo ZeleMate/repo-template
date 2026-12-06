@@ -175,6 +175,87 @@ check "TypeScript repos ship an osv-scanner accept list whose entries all expire
 check "uncapped Python tests the floor ($(answer py python_version)) up to the newest known ($PY_NEWEST)" \
   grep -qF "python-versions: '$(ci_versions "$(answer py python_version)" "$PY_NEWEST")'" "$(at py)/.github/workflows/ci.yml"
 
+# Guards (docs/specs/guard-hooks.md): the rules each answer set must have, then guard.sh's decisions.
+GUARD_RULES_CHECK='
+import json, pathlib, sys
+d = pathlib.Path(sys.argv[1])
+s = json.loads((d / ".claude/settings.json").read_text())
+deny, ask = s["permissions"]["deny"], s["permissions"]["ask"]
+langs = {l["id"] for l in json.loads((d / ".github/language-profiles.json").read_text())["languages"]}
+want = ["Edit(**/uv.lock)"]
+want += [f"Bash({r})" for r in (
+    "git push *--force*", "git push -f *", "git push * -f", "git push * +*",
+    "gh api -X DELETE *", "gh api --method DELETE *", "gh api * -X DELETE*", "gh api * --method DELETE*", "gh api *actions/secrets*")]
+want += [f"Bash({t} {r})" for t in ("npm", "pnpm", "uv", "cargo") for r in ("publish *", "* publish", "* publish *")]
+locks = {"typescript": "Edit(**/pnpm-lock.yaml)", "rust": "Edit(**/Cargo.lock)", "go": "Edit(**/go.sum)"}
+want += [r for l, r in locks.items() if l in langs]
+problems = [f"missing deny {r}" for r in want if r not in deny]
+problems += [f"unexpected deny {r}" for l, r in locks.items() if l not in langs and r in deny]
+problems += [f"deny {r} listed twice" for r in sorted(set(deny)) if deny.count(r) > 1]
+problems += [] if "Edit(./.copier-answers.yml)" in ask else ["missing ask Edit(./.copier-answers.yml)"]
+hooks = [h["command"] for e in s["hooks"]["PreToolUse"] if e["matcher"] == "Bash" for h in e["hooks"]]
+problems += [] if any(c.endswith("/.claude/hooks/guard.sh") for c in hooks) else ["guard.sh is not a PreToolUse Bash hook"]
+sys.exit("\n".join(problems) or None)
+'
+echo "==> guards"
+for s in "${SETS[@]}"; do
+  check "$s: settings.json has the guard rules its languages need" python3 -c "$GUARD_RULES_CHECK" "$(at "$s")"
+done
+# Expected decision, then the command (\n is a newline). "nojq" runs it with no jq on PATH.
+GUARD_ROWS=$(cat <<'EOF'
+deny git push origin '+main'
+deny git push origin "+main"
+deny git -C . push -f
+deny git -c push.default=current push --force
+deny /usr/bin/git push -f origin main
+deny bash -c 'npm publish'
+deny sh -c "cd x && pnpm publish"
+deny eval npm publish
+deny gh api -X delete repos/o/r
+deny gh api repos/o/r --method delete
+deny gh api -X POST repos/o/r/releases
+deny gh api --method PATCH repos/o/r/releases/1
+ask gh -R o/r pr merge 5
+ask git -C . push origin main
+pass git -C . status
+pass git push origin main
+pass gh api repos/o/r/releases
+pass bash -c 'echo hi'
+pass cp .env.example .env
+pass npm run publish-docs
+pass git push origin 'unbalanced
+nojq git -C . push -f
+deny timeout 60 bash -lc 'npm publish'
+deny bash -c 'set -e\nnpm publish'
+deny # don't stop at a comment\ngit -C . push --force 2>&1 | tail -3
+deny git -C . push origin main -f 2>&1 | tail -3
+deny git -C . push origin main -f > push.log
+deny git -C . push origin main && npm "publish"
+deny gh api -Xdelete repos/o/r
+pass git commit -m "fix: say why git push -f; npm publish 'x' && co are denied"
+EOF
+)
+NO_JQ="$OUT/.nojq"; rm -rf "$NO_JQ"; mkdir -p "$NO_JQ"; ln -s "$(command -v bash)" "$NO_JQ/bash"
+guard_decides() { # answer set, deny|ask|pass|nojq, command
+  local dir want=$2 path=$PATH input out rc=0 got; dir=$(at "$1")
+  [[ $want != nojq ]] || { want=pass; path=$NO_JQ; }
+  # Not a pipe: without jq the hook exits before reading stdin, and pipefail would report the writer.
+  input=$(python3 -c 'import json, sys; print(json.dumps({"tool_input": {"command": sys.argv[1]}}))' "$3")
+  out=$(CLAUDE_PROJECT_DIR="$dir" PATH="$path" "$dir/.claude/hooks/guard.sh" <<<"$input") || rc=$?
+  case "$rc,$out" in
+    2,) got=deny ;;
+    0,) got=pass ;;
+    0,*'"permissionDecision":"ask"'*) got=ask ;;
+    *) got="exit $rc" ;;
+  esac
+  echo "expected $want, got $got: $out"; [[ $got == "$want" ]]
+}
+for s in py base-priv; do
+  while read -r want cmd; do
+    check "$s: guard.sh, $want: $cmd" guard_decides "$s" "$want" "${cmd//\\n/$'\n'}"
+  done <<<"$GUARD_ROWS"
+done
+
 # copier update from the newest released tag (what generated repos are on) to HEAD, run the way a
 # generated repo runs it: with the Copier locked in its own .github/tools. With no local edits, the
 # updated repo must match a fresh copy with the same answers, apart from lockfiles (written at copy
