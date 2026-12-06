@@ -3,6 +3,9 @@
 - **Lockfiles are committed** and CI installs from them only ([% for l in languages %][% if l == 'python' %]`uv sync --locked`[% elif l == 'typescript' %]`pnpm install --frozen-lockfile`[% elif l == 'rust' %]`cargo … --locked`[% elif l == 'go' %]`go.sum` (`go mod verify`, `go mod tidy -diff` in CI)[% endif %][% if not loop.last %], [% endif %][% endfor %]).
 - **Cooldown before adopting new releases.** Dependabot waits 7 days (14 for majors); security updates are not delayed.[% if 'python' in languages %] uv ignores releases newer than 7 days (`exclude-newer`).[% endif %][% if 'typescript' in languages %] pnpm ignores releases newer than 7 days (`minimumReleaseAge`) and blocks install scripts unless allowlisted.[% endif +%]
 - **Scanning:** OSV-Scanner on every PR and weekly; Dependabot alerts and malware alerts[% if 'rust' in languages %]; `cargo deny check` for advisories, licences and sources[% endif %][% if 'go' in languages %]; govulncheck on the newest Go version (flags only vulnerable code that's called)[% endif %].
+[% if 'typescript' in languages and ts_linter == 'oxlint' %]
+- **Oxlint updates can fail lint.** Its type-aware and nursery rules are outside semver, and new rules land in minor releases, so a Dependabot npm PR can go red on code that hasn't changed. Fix the code, or turn the rule off in `.oxlintrc.json` with a comment that links the upstream issue. Don't add `tsrs`: Oxlint silently switches to it as its type-aware engine.
+[% endif %]
 [% if 'go' in languages %]
 - **Go version floor:** `go.mod`'s `go` line is the floor CI's first leg tests. A dependency that needs a newer Go raises it and fails that leg; Dependabot never raises it. Move it deliberately with `copier update -d go_version=1.N`.
 [% endif %]

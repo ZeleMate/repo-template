@@ -40,6 +40,12 @@ To change an existing answer (say, the repo went public), pass it with `-d` too;
 - **Raise the Go floor** with `-d go_version=1.N`, which rewrites `go.mod`'s `go` line and CI's version list together, then run `go mod tidy`. Never edit `go.mod`'s `go` line alone: CI's first leg runs that exact floor with `GOTOOLCHAIN=local` and fails.
 - **v2 and later:** follow the generated `CONTRIBUTING.md`, "Releasing a new major version" (`-d go_module=<path>/v2`, then rewrite the imports).
 
+### TypeScript
+
+- **Re-lock after every update that changes `package.json` or `pnpm-workspace.yaml`**, even without a conflict: run the `lock` command from `.github/language-profiles.json`. `copier update` doesn't do it, and CI's `pnpm install --frozen-lockfile` fails on a stale lock.
+- **The release after v1.3.1 drops the `minimatch` override and the `cross-spawn` OSV ignores.** A repo that stays on ESLint also runs `pnpm update --lockfile-only eslint @eslint/js typescript-eslint cross-spawn`, because a plain re-lock keeps the old, vulnerable versions.
+- **Switch the linter** with `-d ts_linter=oxlint` (the default for new repos) or `-d ts_linter=eslint`. An update without it keeps the recorded linter. The switch swaps `eslint.config.js` and `.oxlintrc.json`, so carry the repo's own rules over, re-lock, and fix what `pnpm run lint` finds.
+
 ### Changing `languages`, especially to `[]`
 
 Copier deletes every file the old answers rendered and the new ones don't, even when the repo has rewritten it. Moving a repo to a baseline (`languages: []`) therefore deletes its `package.json` or `pyproject.toml`, `README.md`, `CONTRIBUTING.md`, `docs/dependencies.md`, `docs/runbooks/` and `.claude/rules/<language>.md`. Right after the update, list the deletions and restore the project's own files:

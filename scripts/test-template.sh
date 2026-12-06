@@ -49,12 +49,13 @@ ci_versions() { # floor, newest: every minor from the floor up to the newest (th
 ANSWER_SETS=$(cat <<'EOF'
 py         update  -d languages='[python]' -d visibility=public -d agentic=true -d publishes=true
 ts         -       -d languages='[typescript]' -d visibility=private -d agentic=false
-ts-ox      -       -d languages='[typescript]' -d ts_linter=oxlint -d agentic=false
+ts-eslint  -       -d languages='[typescript]' -d ts_linter=eslint -d agentic=false
 rs         -       -d languages='[rust]' -d visibility=public -d publishes=true -d agentic=false
 go         -       -d languages='[go]' -d visibility=public -d publishes=true -d agentic=false
 # The floor at the newest Go, so CI has one leg.
 go-priv    -       -d languages='[go]' -d visibility=private -d agentic=true -d go_version="$GO_NEWEST"
-multi      update  -d languages='[python, typescript, rust, go]' -d visibility=private -d github_plan=pro -d python_type_checker=mypy -d quality_platform=sonarqube-cloud -d publishes=true
+# ts_linter is spelled out because an update keeps the recorded answer: v1.3.1 and older default to eslint.
+multi      update  -d languages='[python, typescript, rust, go]' -d ts_linter=oxlint -d visibility=private -d github_plan=pro -d python_type_checker=mypy -d quality_platform=sonarqube-cloud -d publishes=true
 base-pub   update  -d languages='[]' -d visibility=public -d agentic=true -d extra_ecosystems='[bun, docker]'
 base-priv  -       -d languages='[]' -d visibility=private -d agentic=false -d ai_reviewers='[]'
 # One extra ecosystem that collides with a managed one (uv) and one that doesn't (docker).
@@ -109,7 +110,18 @@ done
 # Assertions about the template itself, beyond what verify checks. Every answer set exists by now.
 echo "==> template assertions"
 check "py: verify ran the profile's Python checks" ran py "typecheck: uv run pyright -p pyproject.toml" "test: uv run pytest --cov" "build: uv build"
-check "ts: verify ran the profile's TypeScript checks" ran ts "format: pnpm run format:check" "test: pnpm run test:coverage"
+check "ts: verify ran the profile's TypeScript checks" ran ts "format: pnpm run format:check" "lint: pnpm run lint" "test: pnpm run test:coverage"
+check "ts: lints with type-aware Oxlint by default, and no ESLint" sh -c "cd \"$(at ts)\" && grep -q '\"typeAware\": true' .oxlintrc.json && grep -q '\"oxlint-tsgolint\"' package.json && [ ! -e eslint.config.js ] && ! grep -q eslint package.json"
+check "ts-eslint: lints with ESLint, and no Oxlint" sh -c "cd \"$(at ts-eslint)\" && [ -e eslint.config.js ] && [ ! -e .oxlintrc.json ] && ! grep -q oxlint package.json"
+# The starter files are clean, so a config that stopped being type-aware would still pass verify.
+TYPE_AWARE_PROBE='async function work(): Promise<void> { await Promise.resolve(); }
+export function run(): void { work(); }'
+for s in ts ts-eslint multi; do
+  dir="$(at "$s")"; [[ -f "$dir/package.json" ]] || dir="$dir/typescript"
+  printf '%s\n' "$TYPE_AWARE_PROBE" > "$dir/src/probe.ts"
+  check "$s: lint rejects a floating promise (a type-aware rule)" sh -c "cd \"$dir\" && out=\$(pnpm run lint 2>&1); rc=\$?; echo \"\$out\"; [ \$rc != 0 ] && echo \"\$out\" | grep -q no-floating-promises"
+  rm -f "$dir/src/probe.ts"
+done
 
 check "go: CI tests the floor ($(answer go go_version)) up to the newest known Go ($GO_NEWEST)" \
   grep -qF "go-versions: '$(ci_versions "$(answer go go_version)" "$GO_NEWEST")'" "$(at go)/.github/workflows/ci.yml"
@@ -158,7 +170,8 @@ check "release.yml requires RELEASE_PLEASE_TOKEN" sh -c "grep -q 'Require RELEAS
 check "release-please bumps uv.lock's own version" sh -c "grep -q \"@.name.value=='legalqa-v2'\" \"$(at cased)/release-please-config.json\" && grep -q \"@.name.value=='demo-app'\" \"$(at multi)/release-please-config.json\" && ! grep -q extra-files \"$(at ts)/release-please-config.json\""
 check "releases are drafted, then published after the SBOM is attached" sh -c "grep -q '\"draft\": true' \"$(at py)/release-please-config.json\" && grep -q '\"force-tag-creation\": true' \"$(at py)/release-please-config.json\" && grep -q 'gh release edit \"\$tag\" --draft=false' \"$(at py)/.github/workflows/release.yml\""
 check "dependabot automerge uses a merge method the repo and its rulesets allow" sh -c "f=\"$(at py)/.github/workflows/dependabot-automerge.yml\"; grep -q 'rules/branches/\$BASE' \"\$f\" && grep -q 'gh pr merge --auto \"--\$method\"' \"\$f\" && ! grep -q -- '--squash' \"\$f\""
-check "typescript projects ship an expiring osv-scanner accept list" sh -c "grep -q '^ignoreUntil = ' \"$(at ts)/osv-scanner.toml\" && grep -q '^ignoreUntil = ' \"$(at multi)/typescript/osv-scanner.toml\" && test ! -e \"$(at py)/osv-scanner.toml\""
+# The list may be empty; an entry without an ignoreUntil would never be re-checked.
+check "TypeScript repos ship an osv-scanner accept list whose entries all expire" sh -c "for f in \"$(at ts)/osv-scanner.toml\" \"$(at multi)/typescript/osv-scanner.toml\"; do [ -f \"\$f\" ] && [ \"\$(grep -c '^\[\[IgnoredVulns\]\]' \"\$f\")\" = \"\$(grep -c '^ignoreUntil = ' \"\$f\")\" ] || exit 1; done; test ! -e \"$(at py)/osv-scanner.toml\""
 check "uncapped Python tests the floor ($(answer py python_version)) up to the newest known ($PY_NEWEST)" \
   grep -qF "python-versions: '$(ci_versions "$(answer py python_version)" "$PY_NEWEST")'" "$(at py)/.github/workflows/ci.yml"
 
