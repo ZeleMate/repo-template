@@ -6,8 +6,8 @@
     eval-catch-up.py report  write the summary, open or comment on issues, exit 1 for a red run
 
 `run` and `report` read the plan from stdin. Each job of .github/workflows/skill-evals.yml runs one
-subcommand. The rules are in docs/specs/skill-eval-cadence.md, the trigger table in evals/triggers.json, and the offline tests in
-tests/eval-catch-up/. Standard library only.
+subcommand. The rules are in docs/specs/skill-eval-cadence.md, the trigger table in
+evals/triggers.json, and the offline tests in tests/eval-catch-up/. Standard library only.
 
 Result files come from a job in which an agent ran, so they are untrusted: `report` copies only
 numbers from them, and case and check names that exist in this checkout.
