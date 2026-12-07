@@ -13,7 +13,7 @@ Out of scope:
 - Generated repos' own app evals (Inspect AI, `evals.yml`).
 - New eval cases, and a suite for `repo-template-maintain`.
 
-**Status (2026-12-07):** specified, not built.
+**Status (2026-12-07):** build steps 1 and 2 are built: the trigger table, the script, its tests and the workflow, without the `schedule` trigger. Steps 3 to 6 are not: no catch-up has run yet, the issue check hasn't been done, and nothing runs daily.
 
 ## 1. What makes a case due
 
@@ -41,7 +41,7 @@ Anything else makes nothing due: `skills/repo-template-maintain/**`, `docs/**`, 
 A case stops being due after a **complete** run on a `main` commit that includes the change, started by the catch-up or by hand. A run on another branch never counts.
 
 A run of a case is complete when all of these hold for its with-plugin arm:
-- It has as many runs as `runsPerCase` says.
+- It has as many runs as were asked for: one in a catch-up's first call, two in its repeats, and the `runs` input in a suite run by hand, which `run.json` records. `runsPerCase` doesn't say this: it is the case's default and ignores `--runs`. It is 3 in all 25 artifacts up to 2026-12-06, including those with one run per arm.
 - No run has an `error` or `skippedPaidGraders: true`.
 - No grader's explanation starts with `grader threw:`, which is how a failed judge call shows up.
 - In a catch-up, the two repeats (section 3) also finished, if the first run needed them.
@@ -52,12 +52,12 @@ A low score is still complete. A run cut short by the ceiling or by the Claude a
 
 _Settled in this spec._ Nothing is stored apart from the workflow's own artifacts:
 
-1. Each run on `main` adds `eval-out/run.json` to its `skill-evals` artifact, with the commit it ran on and the newest release tag at that moment. The `plan` job works these out and the `evals` job writes the file. `aggregate-result.json` has neither. It does have `claudeVersion`.
+1. Each run on `main` adds `eval-out/run.json` to its `skill-evals` artifact, with the commit it ran on, the newest release tag at that moment and, for a suite run by hand, the number of runs asked for. The `plan` job works these out and the `evals` job writes the file. `aggregate-result.json` has none of them. It does have `claudeVersion`.
 2. The catch-up lists the workflow's finished runs on `main`, newest first, and takes each case's latest complete run as its **record**.
 3. A case is due if, since its record's commit, a commit on `main` touched a path that triggers it (`git log --no-renames --name-only <commit>..HEAD`), or if its row says so and the newest tag or the pinned Claude Code version differs from the record's.
 4. A case has been **due since** the date of the oldest such commit, or of the tag, or of the commit that changed the version, whichever came first.
 
-**A case with no record is due**, and has been since the newest commit that triggers it. This covers the first catch-up, when all five cases run for about $0.80. It also covers expired artifacts. The workflow keeps artifacts for 90 days, the most a public repo allows, instead of 30. So every case runs at least about every 90 days, even if nothing changed.
+**A case with no record is due**, including when its only artifacts have no `run.json` or, for a suite run by hand, no run count. It has been due since the newest commit that triggers it. This covers the first catch-up, when all five cases run for about $0.80. It also covers expired artifacts. The workflow keeps artifacts for 90 days, the most a public repo allows, instead of 30. So every case runs at least about every 90 days, even if nothing changed.
 
 ## 2. When it runs
 
@@ -164,7 +164,7 @@ _Settled in this spec:_ Python with the standard library only. It has to join gi
 
 - `report` treats the artifact as untrusted, because an agent ran in the job that wrote it. Into an issue it copies only numbers, and case and check names that exist in the checkout. It never copies judge explanations or agent output.
 - Move `CLAUDE_CODE_VERSION` to the workflow's `env`, so `plan` can read it too.
-- Keep the `skill-evals` concurrency group and add `queue: max`. By default a newly queued run cancels the one already waiting, so the daily run could cancel a manual one.
+- Keep the `skill-evals` concurrency group. By default a newly queued run cancels the one already waiting, so the daily run could cancel a manual one. `queue: max` would prevent that, but actionlint doesn't accept it yet ([Not verified](#not-verified)), so it is left out.
 - Raise the artifact's `retention-days` from 30 to 90.
 - Rewrite the header comment. It says the workflow is manual only and that a full run costs about $12. At 3 runs per arm it costs about $5.
 
@@ -195,7 +195,7 @@ _Settled in this spec:_ Python with the standard library only. It has to join gi
 |---|---|---|
 | With `--ablation none`, `aggregate-result.json` keeps the runs under `arms.with`, with the same fields | build step 3 | Adapt the reader |
 | Scores don't change without the second arm. No grader in those 13 artifacts is marked `withOnly`, so they shouldn't | build step 3 | Nothing: the drop rule compares checks, not scores |
-| `queue: max` works with `cancel-in-progress: false`, and actionlint accepts it. The docs only rule out `cancel-in-progress: true` | build step 2 | Leave `queue` out. A cancelled catch-up is picked up the next day, and a cancelled manual run is started again |
+| `queue: max` works with `cancel-in-progress: false`, and actionlint accepts it. The docs only rule out `cancel-in-progress: true`. **Checked 2026-12-07: actionlint 1.7.12, the pinned version, rejects the key, so `queue` is left out** | build step 2 | Leave `queue` out. A cancelled catch-up is picked up the next day, and a cancelled manual run is started again |
 | `GITHUB_TOKEN` can assign the repository owner to an issue | build step 4 | Leave the issue unassigned. The owner still sees it if they watch the repo |
 
 ## Build checklist

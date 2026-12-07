@@ -1,6 +1,6 @@
 # Skill evals
 
-One suite per skill, in `evals/<skill>/<case>/`, run with `claude plugin eval`. The CLI refuses an eval directory inside `skills/`, which is why they live here.
+One suite per skill, in `evals/<skill>/<case>/`, run with `claude plugin eval`. The CLI refuses an eval directory inside `skills/`, which is why they live here. A new suite needs its rows in [triggers.json](triggers.json), which says which changes make its cases due (see [In CI](#in-ci)).
 
 ```bash
 ./scripts/run-evals.sh repo-adopt                  # 3 runs per case, with and without the plugin
@@ -40,7 +40,21 @@ There is no SkillEvaluator job in CI. Its Tier 1 scan fails every skill here on 
 
 The **Skill evals** workflow (`.github/workflows/skill-evals.yml`) runs one suite or all four (`repo-adopt`, `repo-github-setup`, `repo-new`, `repo-template-update`) on demand (Actions → Skill evals → Run workflow). It needs a `CLAUDE_CODE_OAUTH_TOKEN` secret on this repo (`claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN`) and skips with a warning without one. That token draws on the same weekly Claude allowance as your own sessions: a full run can use it up, and runs started after that fail at once with "You've hit your weekly limit". It reports scores without gating and uploads each suite's HTML report as an artifact. On GitHub's Ubuntu 24.04 runners the job first lifts two AppArmor user-namespace restrictions (the `kernel.apparmor_restrict_unprivileged_userns` sysctl and the `bwrap-userns-restrict` profile), without which every Bash call in the sandbox fails with `nested userns is capability-restricted`; a preflight stops the job before any paid run if that still fails. Its first full run (2026-11-15) hit exactly that, so its scores measured nothing. The latest runs of the four suites at 3 runs per arm cost about $5 together (table below); `max-cost-usd` caps each suite.
 
+### Catch-up
+
+The workflow's `catch-up` choice runs only the cases that are **due**: those affected by a change on `main` since their last complete run there. [triggers.json](triggers.json) lists which files, and whether a new release tag or Claude Code version, make which cases due. Run it on `main` before a release (it fails on any other branch). It is started by hand for now; the daily run and its $5 weekly ceiling are specified but not switched on ([spec](../docs/specs/skill-eval-cadence.md)).
+
+- Each due case runs once, with the plugin only. If a check fails, the case runs two more times. The same check failing in at least two of the three runs is a drop.
+- A drop opens an issue, `Skill eval drop: <suite>/<case>`, or comments on the open one. A later complete run without a drop comments there too. You close it.
+- Everything else is in the run's summary: scores, missed checks, cost, and what is still due.
+- The run turns red if it breaks (the sandbox preflight, a rejected token, an API error, a case that doesn't load), or if a case has been due for more than 7 days when it ends. Reaching a cost limit or running out of Claude allowance leaves it green, and the cases stay due.
+- `max-cost-usd` caps each case's first run and its two repeats separately. `runs` isn't used.
+
+A suite you run by hand on `main` counts too: its cases stop being due if it completes. A run on a branch doesn't count. Changes to `scripts/run-evals.sh`, `scripts/eval-catch-up.py` or the workflow (other than the Claude Code version) make nothing due, so run a suite by hand after them. `python3 tests/eval-catch-up/test_catch_up.py` tests the script offline, and CI runs it.
+
 ## Latest runs (CI, 3 runs per arm)
+
+This table is updated by hand, from runs of both arms. Catch-up results are in the workflow runs' summaries.
 
 | Suite | Date | With plugin | Without | Cost | Time |
 |---|---|---|---|---|---|
