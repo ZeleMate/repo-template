@@ -178,8 +178,7 @@ jobs:
           PLAN: ${{ needs.plan.outputs.plan }}
           MAX_COST: ${{ inputs['max-cost-usd'] || 8 }}  # a scheduled run gets what is left of the weekly ceiling instead
         run: |
-          printf '%s\n' "$PLAN" > "$RUNNER_TEMP/plan.json"
-          ./scripts/eval-catch-up.py run --plan "$RUNNER_TEMP/plan.json" --out eval-out --max-cost-usd "$MAX_COST"
+          ./scripts/eval-catch-up.py run --out eval-out --max-cost-usd "$MAX_COST" <<<"$PLAN"
       - name: Run suites
         if: steps.cred.outputs.ok == 'true' && needs.plan.outputs.catch-up == 'false'
         env:
@@ -238,5 +237,4 @@ jobs:
           PLAN: ${{ needs.plan.outputs.plan }}
           EVALS_RESULT: ${{ needs.evals.result }}
         run: |
-          printf '%s\n' "$PLAN" > "$RUNNER_TEMP/plan.json"
-          ./scripts/eval-catch-up.py report --plan "$RUNNER_TEMP/plan.json" --results "$RUNNER_TEMP/results" --evals-result "$EVALS_RESULT"
+          ./scripts/eval-catch-up.py report --results "$RUNNER_TEMP/results" --evals-result "$EVALS_RESULT" <<<"$PLAN"

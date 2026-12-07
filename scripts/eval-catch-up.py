@@ -5,8 +5,8 @@
     eval-catch-up.py run     run the plan's cases with scripts/run-evals.sh. Spends Claude usage
     eval-catch-up.py report  write the summary, open or comment on issues, exit 1 for a red run
 
-One subcommand per job of .github/workflows/skill-evals.yml. The rules are in
-docs/specs/skill-eval-cadence.md, the trigger table in evals/triggers.json, and the offline tests in
+`run` and `report` read the plan from stdin. Each job of .github/workflows/skill-evals.yml runs one
+subcommand. The rules are in docs/specs/skill-eval-cadence.md, the trigger table in evals/triggers.json, and the offline tests in
 tests/eval-catch-up/. Standard library only.
 
 Result files come from a job in which an agent ran, so they are untrusted: `report` copies only
@@ -489,11 +489,9 @@ def main():
     p.add_argument("--claude-version", help="the pinned Claude Code version")
     p.add_argument("--scheduled", action="store_true", help="hold the weekly ceiling")
     p = sub.add_parser("run")
-    p.add_argument("--plan", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--max-cost-usd", type=float, help="limit per call, for a catch-up started by hand")
     p = sub.add_parser("report")
-    p.add_argument("--plan", type=Path, required=True)
     p.add_argument("--results", type=Path, required=True, help="the run's downloaded skill-evals artifact")
     p.add_argument("--evals-result", required=True, help="the evals job's result")
     args = parser.parse_args()
@@ -506,7 +504,7 @@ def main():
             ROOT, args.past, args.claude_version, args.scheduled, now)
         print(json.dumps(plan))
         return 0
-    plan = json.loads(args.plan.read_text())
+    plan = json.load(sys.stdin)
     if args.command == "run":
         if not plan["scheduled"] and args.max_cost_usd is None:
             parser.error("a catch-up started by hand needs --max-cost-usd")
