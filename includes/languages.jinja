@@ -22,6 +22,7 @@
     toolchain     the binary the language's checks and lock need; verify-generated.sh skips the
                   language without it, and the copy-time lock step prints a note instead
     lock          the command that writes the lockfile from the manifest
+    lockfile      that lockfile's name; .claude/settings.json denies hand edits to it
     registry      where `publishes` sends packages (docs/SETUP.md); null when there is none (Go:
                   the tag is the release)
     release_type  release-please's release-type

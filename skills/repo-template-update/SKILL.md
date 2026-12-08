@@ -67,6 +67,7 @@ For each conflict, understand both sides before choosing:
 
 - The template side is usually a pin bump (action SHA, hook rev, scanner checksum) or a hardening change. Keep it, and keep pins as full SHAs with version comments.
 - The repo side is usually a deliberate local change (an extra CI job, a project-specific ignore). Keep it too; combine rather than pick one.
+- In `.claude/settings.json`, keep the repo's own rules, including a template rule it removed on purpose to switch a guard off, and add the template's new ones. The guard hook reads the rules when it runs, so they need no second edit.
 - If a local change and a template change contradict each other (for example the template now forbids something the repo relies on), ask the user. If they keep the local way, suggest an ADR in `docs/decisions/` so the next update's reviewer knows it's on purpose.
 
 Lockfiles: don't hand-merge them. Take one side and regenerate it with the language's `lock` command, run in its `dir`, both in `.github/language-profiles.json`.
