@@ -1,0 +1,14 @@
+{
+  "paths": [
+    {"paths": ["skills/repo-adopt/**", "evals/repo-adopt/**"], "cases": ["repo-adopt/*"]},
+    {"paths": ["skills/repo-github-setup/**", "evals/repo-github-setup/**"], "cases": ["repo-github-setup/*"]},
+    {"paths": ["skills/repo-new/**", "evals/repo-new/**"], "cases": ["repo-new/*"]},
+    {"paths": ["skills/repo-template-update/**", "evals/repo-template-update/**"], "cases": ["repo-template-update/*"]},
+    {"paths": ["skills/repo-new/scripts/verify-generated.sh"], "cases": ["repo-new/*", "repo-adopt/*", "repo-template-update/*"]},
+    {"paths": ["skills/repo-new/references/**"], "cases": ["repo-new/*", "repo-adopt/*"]},
+    {"paths": ["template/**", "copier.yml", "includes/**"], "cases": ["repo-github-setup/audit-finds-drift"]},
+    {"paths": ["tests/github-settings/**"], "cases": ["repo-github-setup/audit-finds-drift"]}
+  ],
+  "on_new_tag": ["repo-new/*", "repo-adopt/*", "repo-github-setup/*"],
+  "on_claude_version": ["repo-adopt/*", "repo-github-setup/*", "repo-new/*", "repo-template-update/*"]
+}

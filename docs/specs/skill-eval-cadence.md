@@ -13,7 +13,7 @@ Out of scope:
 - Generated repos' own app evals (Inspect AI, `evals.yml`).
 - New eval cases, and a suite for `repo-template-maintain`.
 
-**Status (2026-12-07):** specified, not built.
+**Status (2026-12-07):** build steps 1 and 2 are built: the trigger table, the script, its tests and the workflow, without the `schedule` trigger. Steps 3 to 6 are not: no catch-up has run yet, the issue check hasn't been done, and nothing runs daily.
 
 ## 1. What makes a case due
 
@@ -41,10 +41,12 @@ Anything else makes nothing due: `skills/repo-template-maintain/**`, `docs/**`, 
 A case stops being due after a **complete** run on a `main` commit that includes the change, started by the catch-up or by hand. A run on another branch never counts.
 
 A run of a case is complete when all of these hold for its with-plugin arm:
-- It has as many runs as `runsPerCase` says.
+- It has as many runs as were asked for: one in a catch-up's first call, two in its repeats, and the `runs` input in a suite run by hand, which `run.json` records. `runsPerCase` doesn't say this: it is the case's default and ignores `--runs`. It is 3 in all 25 artifacts up to 2026-12-06, including those with one run per arm.
 - No run has an `error` or `skippedPaidGraders: true`.
 - No grader's explanation starts with `grader threw:`, which is how a failed judge call shows up.
 - In a catch-up, the two repeats (section 3) also finished, if the first run needed them.
+
+A catch-up's complete run counts only once its `report` job has **reported** the case: opened or commented on its issue, or found that it needs neither. Otherwise a drop could go unseen when the run is cancelled or a GitHub call fails, because the case would no longer be due. An unreported case runs again in the next catch-up.
 
 A low score is still complete. A run cut short by the ceiling or by the Claude allowance isn't. Don't rely on `partial`: it stays `false` when the allowance runs out.
 
@@ -52,12 +54,13 @@ A low score is still complete. A run cut short by the ceiling or by the Claude a
 
 _Settled in this spec._ Nothing is stored apart from the workflow's own artifacts:
 
-1. Each run on `main` adds `eval-out/run.json` to its `skill-evals` artifact, with the commit it ran on and the newest release tag at that moment. The `plan` job works these out and the `evals` job writes the file. `aggregate-result.json` has neither. It does have `claudeVersion`.
-2. The catch-up lists the workflow's finished runs on `main`, newest first, and takes each case's latest complete run as its **record**.
-3. A case is due if, since its record's commit, a commit on `main` touched a path that triggers it (`git log --no-renames --name-only <commit>..HEAD`), or if its row says so and the newest tag or the pinned Claude Code version differs from the record's.
-4. A case has been **due since** the date of the oldest such commit, or of the tag, or of the commit that changed the version, whichever came first.
+1. Each run on `main` adds `eval-out/run.json` to its `skill-evals` artifact, with the commit it ran on, the newest release tag at that moment and, for a suite run by hand, the number of runs asked for. The `plan` job works these out and the `evals` job writes the file. `aggregate-result.json` has none of them. It does have `claudeVersion`.
+2. A catch-up's `report` job saves the cases it reported in an artifact of its own, `skill-evals-reported-<attempt>`. It is separate from `skill-evals`, which an agent's job writes.
+3. The catch-up lists the workflow's finished runs on `main` and takes each case's complete run on the newest commit as its **record**. On the same commit, the later run counts. Going by start time alone would let an old run that is started again replace a newer record.
+4. A case is due if, since its record's commit, a commit on `main` touched a path that triggers it (`git log --no-renames --name-only <commit>..HEAD`), or if its row says so and the newest tag or the pinned Claude Code version differs from the record's.
+5. A case has been **due since** the date of the oldest such commit, or of the tag, or of the commit that changed the version, whichever came first.
 
-**A case with no record is due**, and has been since the newest commit that triggers it. This covers the first catch-up, when all five cases run for about $0.80. It also covers expired artifacts. The workflow keeps artifacts for 90 days, the most a public repo allows, instead of 30. So every case runs at least about every 90 days, even if nothing changed.
+**A case with no record is due**, including when its only artifacts have no `run.json` or, for a suite run by hand, no run count. It has been due since the newest commit that triggers it. This covers the first catch-up, when all five cases run for about $0.80. It also covers expired artifacts. The workflow keeps artifacts for 90 days, the most a public repo allows, instead of 30. So every case runs at least about every 90 days, even if nothing changed.
 
 ## 2. When it runs
 
@@ -98,6 +101,7 @@ _From [Can a workflow hold a weekly spending ceiling across eval runs?](https://
 
 - _Settled in this spec:_ a run starts only if at least $0.35 is left for it, and the two repeats only if $0.70 is left. The dearest with-plugin run so far cost $0.29. Without this reserve, `--max-cost-usd` would let the last run start, then skip its judges when it passed the ceiling. That spends the money and leaves the case incomplete.
 - Each call still gets what is left as `--max-cost-usd`, as a backstop.
+- A call that leaves no readable result counts as its reserve, $0.35 or $0.70, because it may have spent money before it broke. The script notes each call in `started.json` before making it. The summary marks the cost as assumed.
 - If the repeats don't fit, the case is incomplete and stays due. The summary shows the first run's missed checks as unconfirmed.
 - _Settled in this spec:_ a catch-up started by hand doesn't count towards the ceiling and isn't held back by it. Its only limit is the `max-cost-usd` input, applied to each case's first run and its repeats separately.
 
@@ -131,7 +135,9 @@ _From [Where do automatic eval results show up?](https://github.com/ZeleMate/rep
 - While it's open, a later drop adds a comment, and so does a later complete run without a drop. The maintainer closes it.
 - _Settled in this spec:_ only a catch-up opens or comments on issues. Someone who runs a suite by hand reads the result themselves.
 
-**A red run** blocks no PR. GitHub notifies the person who created the workflow or last changed its schedule, if their Actions notifications are on. "Broke" means any failure other than the ceiling or the allowance: the sandbox preflight, a rejected token (`partialReason: auth_failed`), another API error, or a case that doesn't load. A missing `CLAUDE_CODE_OAUTH_TOKEN` still skips with a warning, as today, and the 7-day rule turns the run red if nobody sets it.
+**A red run** blocks no PR. GitHub notifies the person who created the workflow or last changed its schedule, if their Actions notifications are on. "Broke" means any failure other than the ceiling or the allowance: the sandbox preflight, a rejected token (`partialReason: auth_failed`), another API error, a case that doesn't load, or a GitHub call that failed while reporting. One failed GitHub call doesn't stop the other cases from being reported. A missing `CLAUDE_CODE_OAUTH_TOKEN` still skips with a warning, as today, and the 7-day rule turns the run red if nobody sets it.
+
+**Running a catch-up again.** Only its `report` job can be run again. It costs nothing and skips the cases that an earlier attempt reported. `plan` and `evals` refuse: "Re-run failed jobs" keeps the old plan, so it would pay again for every case in it and comment about the same drops twice. "Re-run all jobs" would plan without this run's own results and cost. Start a new catch-up instead.
 
 **Automatic runs don't update `evals/README.md`.** Its table compares both arms at 3 runs per arm.
 
@@ -147,7 +153,7 @@ _Settled in this spec:_ Python with the standard library only. It has to join gi
 
 - `plan` reads the git history, `triggers.json` and the downloaded past artifacts. It prints the due cases in order, with their due dates, reasons and last complete commits, and what is left of the ceiling.
 - `run` takes the plan and calls `scripts/run-evals.sh <suite> --case <case> --runs <n> --ablation none --threshold 0 --no-publish`, following sections 3 and 4. The first run goes to `eval-out/<suite>/<case>/first/` and the repeats to `eval-out/<suite>/<case>/repeats/`.
-- `report` reads the plan and the results. It writes the summary, opens or comments on issues, and exits 1 for a red run.
+- `report` reads the plan, the results and what earlier attempts reported. It writes the summary, opens or comments on issues, saves which cases it reported, and exits 1 for a red run.
 
 `plan` must read both result layouts: a manual suite run writes one `aggregate-result.json` for all of a suite's cases. Each case's `dir` field (`evals/<suite>/<case>`) identifies it in both.
 
@@ -158,14 +164,15 @@ _Settled in this spec:_ Python with the standard library only. It has to join gi
 
 | Job | Permissions | Does |
 |---|---|---|
-| `plan` | `contents: read`, `actions: read` | Full checkout with tags. Downloads past `skill-evals` artifacts and runs `plan`. For a manual suite run, it only works out what goes in `run.json` |
+| `plan` | `contents: read`, `actions: read` | Full checkout with tags. Downloads past `skill-evals` and `skill-evals-reported-*` artifacts and runs `plan`. For a manual suite run, it only works out what goes in `run.json` |
 | `evals` | `contents: read` | Today's job, the only one with `CLAUDE_CODE_OAUTH_TOKEN`. Skipped if nothing is due |
-| `report` | `contents: read`, `issues: write` | Runs `report` after every catch-up, even if `evals` failed |
+| `report` | `contents: read`, `issues: write` | Runs `report` after every catch-up, even if `evals` failed, but not if the run was cancelled |
 
 - `report` treats the artifact as untrusted, because an agent ran in the job that wrote it. Into an issue it copies only numbers, and case and check names that exist in the checkout. It never copies judge explanations or agent output.
 - Move `CLAUDE_CODE_VERSION` to the workflow's `env`, so `plan` can read it too.
-- Keep the `skill-evals` concurrency group and add `queue: max`. By default a newly queued run cancels the one already waiting, so the daily run could cancel a manual one.
-- Raise the artifact's `retention-days` from 30 to 90.
+- Keep the `skill-evals` concurrency group. By default a newly queued run cancels the one already waiting, so the daily run could cancel a manual one. `queue: max` would prevent that, but actionlint doesn't accept it yet ([Not verified](#not-verified)), so it is left out.
+- Raise the artifact's `retention-days` from 30 to 90, and keep the reported cases as long.
+- Refuse to run a catch-up's `plan` and `evals` jobs again (section 5).
 - Rewrite the header comment. It says the workflow is manual only and that a full run costs about $12. At 3 runs per arm it costs about $5.
 
 ### `evals/README.md`
@@ -182,10 +189,11 @@ _Settled in this spec:_ Python with the standard library only. It has to join gi
 - Every suite and case in `triggers.json` exists under `evals/`, and every case there except `sandbox-probe` appears in it.
 - Complete and incomplete runs: a low score, an `error`, skipped judges, a failed judge call, and a run on another branch.
 - A case with no record.
-- The ceiling: spending just inside and outside 7 days, manual runs left out, the reserve, repeats that don't fit, and longest due first.
+- Records: a catch-up that reported none or only some of its cases, and an old run started again.
+- The ceiling: spending just inside and outside 7 days, manual runs left out, the reserve, a call without a readable result, repeats that don't fit, and longest due first.
 - The drop rule: one miss, two misses of different checks, and the same check missed twice.
 - The allowance message in a run and in a judge, which stays green, and another error, which turns red.
-- The report: a new issue, a comment on an open one, a recovery, and a case due for 7 and for 8 days.
+- The report: a new issue, a comment on an open one, a recovery, a failed GitHub call, a second attempt, and a case due for 7 and for 8 days.
 
 `CONTEXT.md` doesn't change: catch-up, case and due are eval-harness terms, not domain terms.
 
@@ -195,14 +203,15 @@ _Settled in this spec:_ Python with the standard library only. It has to join gi
 |---|---|---|
 | With `--ablation none`, `aggregate-result.json` keeps the runs under `arms.with`, with the same fields | build step 3 | Adapt the reader |
 | Scores don't change without the second arm. No grader in those 13 artifacts is marked `withOnly`, so they shouldn't | build step 3 | Nothing: the drop rule compares checks, not scores |
-| `queue: max` works with `cancel-in-progress: false`, and actionlint accepts it. The docs only rule out `cancel-in-progress: true` | build step 2 | Leave `queue` out. A cancelled catch-up is picked up the next day, and a cancelled manual run is started again |
+| `queue: max` works with `cancel-in-progress: false`, and actionlint accepts it. The docs only rule out `cancel-in-progress: true`. **Checked 2026-12-07: actionlint 1.7.12, the pinned version, rejects the key, so `queue` is left out** | build step 2 | Leave `queue` out. A cancelled catch-up is picked up the next day, and a cancelled manual run is started again |
+| A `report` job that is run again can download the artifacts of earlier attempts | build step 3, by running the `report` job again | Find what was reported by looking for the run's link in the issue |
 | `GITHUB_TOKEN` can assign the repository owner to an issue | build step 4 | Leave the issue unassigned. The owner still sees it if they watch the repo |
 
 ## Build checklist
 
 1. **Table, script and tests.** Add `evals/triggers.json`, `scripts/eval-catch-up.py` and `tests/eval-catch-up/`, and run the tests in `ci.yml`.
 2. **Workflow.** Make section 6's changes, without the `schedule` trigger. actionlint and zizmor pass.
-3. **First catch-up by hand.** Merge, then run `catch-up` on `main`. All five cases are due, for about $0.80 plus any repeats. Check the result files against the first two rows of [Not verified](#not-verified). Run `catch-up` again: nothing is due, and nothing is spent.
+3. **First catch-up by hand.** Merge, then run `catch-up` on `main`. All five cases are due, for about $0.80 plus any repeats. Check the result files against the first two rows of [Not verified](#not-verified). Run its `report` job again: it finds what the first attempt reported. Run `catch-up` again: nothing is due, and nothing is spent.
 4. **Issue check.** Run `report` by hand from a checkout, with a result file edited to fail the same check twice. Check the issue, run it again for the comment, then close the issue. Assigning with the workflow's own token can only be confirmed by a real drop, so record that as open.
 5. **Schedule.** Add the `schedule` trigger. The next day, check that a scheduled run happened and that its summary is right.
 6. **README and status.** Make the `evals/README.md` changes, record what the checks found in [Not verified](#not-verified), and update this spec's status line.

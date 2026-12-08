@@ -85,6 +85,8 @@ jobs:
         run: ./scripts/check-action-pins.sh
       - name: Bootstrap's apply, dry run and check against recorded GitHub API responses
         run: ./scripts/test-github-settings.sh
+      - name: The skill evals' catch-up, against recorded results
+        run: python3 tests/eval-catch-up/test_catch_up.py
       - name: Render every answer set and check the output
         run: ./scripts/test-template.sh
       - name: Skill scripts (shellcheck)

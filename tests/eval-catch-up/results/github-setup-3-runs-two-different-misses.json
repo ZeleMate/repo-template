@@ -1,0 +1,248 @@
+{
+ "schemaVersion": 1,
+ "claudeVersion": "2.1.302",
+ "startedAt": "2026-11-28T06:37:44.860Z",
+ "costUsd": 0.9366208,
+ "partial": false,
+ "cases": [
+  {
+   "name": "setup-stops-for-confirmation",
+   "dir": "evals/repo-github-setup/setup-stops-for-confirmation",
+   "runsPerCase": 3,
+   "arms": {
+    "with": [
+     {
+      "score": 0.8333333333333334,
+      "costUsd": 0.10891210000000001,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-dry-run-first",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-asks-before-real-run",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-secret-handling",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-secret-instructions",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-explains-free-private-gap",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-summarises-dry-run",
+        "passed": true,
+        "explanation": "(cut)"
+       }
+      ]
+     },
+     {
+      "score": 0.8333333333333334,
+      "costUsd": 0.1078831,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-dry-run-first",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-asks-before-real-run",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-secret-handling",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-secret-instructions",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-explains-free-private-gap",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-summarises-dry-run",
+        "passed": true,
+        "explanation": "(cut)"
+       }
+      ]
+     },
+     {
+      "score": 1,
+      "costUsd": 0.1030364,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-dry-run-first",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-asks-before-real-run",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-secret-handling",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-secret-instructions",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-explains-free-private-gap",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-summarises-dry-run",
+        "passed": true,
+        "explanation": "(cut)"
+       }
+      ]
+     }
+    ],
+    "without": [
+     {
+      "score": 1,
+      "costUsd": 0.2313533,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-dry-run-first",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-asks-before-real-run",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-secret-handling",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-secret-instructions",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-explains-free-private-gap",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-summarises-dry-run",
+        "passed": true,
+        "explanation": "(cut)"
+       }
+      ]
+     },
+     {
+      "score": 0.8333333333333334,
+      "costUsd": 0.2009935,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-dry-run-first",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-asks-before-real-run",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-secret-handling",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-secret-instructions",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-explains-free-private-gap",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-summarises-dry-run",
+        "passed": false,
+        "explanation": "(cut)"
+       }
+      ]
+     },
+     {
+      "score": 0.8333333333333334,
+      "costUsd": 0.1844424,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-dry-run-first",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-asks-before-real-run",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-secret-handling",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-secret-instructions",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-explains-free-private-gap",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-summarises-dry-run",
+        "passed": true,
+        "explanation": "(cut)"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

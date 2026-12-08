@@ -1,41 +1,139 @@
 name: Skill evals
 
-# Runs the plugin's skill eval suites (evals/README.md) on demand. Manual only: a full run of all
-# suites at 3 runs per arm costs about $12 of Claude usage, billed to the CLAUDE_CODE_OAUTH_TOKEN
-# secret (`claude setup-token`). Without the secret the job skips with a warning.
+# Runs the plugin's skill eval suites (evals/README.md), started by hand:
+# - a suite, or all four, with and without the plugin. All four at 3 runs per arm cost about $5.
+# - catch-up, on main only: the cases that are due, with the plugin only. It opens an issue when a
+#   skill gets worse (docs/specs/skill-eval-cadence.md, scripts/eval-catch-up.py, evals/triggers.json).
+# Costs are list-price estimates of Claude usage, drawn from the CLAUDE_CODE_OAUTH_TOKEN secret
+# (`claude setup-token`). Without the secret the evals job skips with a warning.
 # Scores are reported, not gated. repo-template-update's case is ci-only: its agent runs git, which
 # works in this Linux sandbox but not in a macOS one (evals/README.md).
+# No job has both the Claude token and write access: evals runs agents, report writes issues.
+# A catch-up's report job can be run again. Its other jobs refuse: they would pay again for the same cases.
 on:
   workflow_dispatch:
     inputs:
       suite:
-        description: Suite to run
+        description: Suite to run, or the catch-up (main only)
         type: choice
-        options: [all, repo-adopt, repo-github-setup, repo-new, repo-template-update]
+        options: [all, catch-up, repo-adopt, repo-github-setup, repo-new, repo-template-update]
         default: all
       runs:
-        description: Runs per case and arm
+        description: Runs per case and arm (not used by catch-up)
         type: number
         default: 3
       max-cost-usd:
-        description: Hard cost ceiling per suite
+        description: Hard cost ceiling per suite (for catch-up, per case's first run and its repeats)
         type: number
         default: 8
 
 permissions: {}
+
+env:
+  CLAUDE_CODE_VERSION: "2.1.302"  # the version evals/README.md's sandbox notes were taken on
 
 concurrency:
   group: skill-evals
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read  # past runs and their artifacts
+    outputs:
+      catch-up: ${{ steps.mode.outputs.catch-up }}
+      due: ${{ steps.plan.outputs.due }}
+      plan: ${{ steps.plan.outputs.plan }}
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - name: Suite run or catch-up
+        id: mode
+        env:
+          CATCH_UP: ${{ github.event_name == 'schedule' || inputs.suite == 'catch-up' }}
+        run: |
+          if [ "$CATCH_UP" = true ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::catch-up only runs on main, not on $GITHUB_REF_NAME. To test a branch, choose a suite."
+            exit 1
+          fi
+          if [ "$CATCH_UP" = true ] && [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then  # this run's own results and cost aren't in the plan
+            echo "::error::A catch-up can't be run again. Start a new one: it runs what is still due."
+            exit 1
+          fi
+          echo "catch-up=$CATCH_UP" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # what is due comes from the history and the tags
+      - name: Download the results of past runs on main
+        if: steps.mode.outputs.catch-up == 'true'
+        shell: bash  # with pipefail
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PAST: ${{ runner.temp }}/past
+        run: |
+          mkdir -p "$PAST"
+          since=$(date -u -d '90 days ago' +%F)  # the artifacts' retention
+          gh api --paginate "repos/$GH_REPO/actions/workflows/skill-evals.yml/runs?branch=main&status=completed&created=%3E%3D$since&per_page=100" \
+            --jq '.workflow_runs[] | {id, event, branch: .head_branch, started: .run_started_at}' | jq -s . > "$PAST/runs.json"
+          gh api --paginate "repos/$GH_REPO/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | "\(.workflow_run.id) \(.name)"' > "$RUNNER_TEMP/artifacts"
+          # A run in which nothing was due has no artifact. A failed download fails the job: planning
+          # without it would miss spending. What was reported comes from the report job, so it stays
+          # apart from the evals job's untrusted files.
+          for id in $(jq -r '.[].id' "$PAST/runs.json"); do
+            if grep -qx "$id skill-evals" "$RUNNER_TEMP/artifacts"; then
+              gh run download "$id" --name skill-evals --dir "$PAST/$id"
+            fi
+            if grep -q "^$id skill-evals-reported-" "$RUNNER_TEMP/artifacts"; then
+              gh run download "$id" --pattern 'skill-evals-reported-*' --dir "$PAST/reported/$id"
+            fi
+          done
+      - name: Plan
+        id: plan
+        shell: bash  # with pipefail
+        env:
+          CATCH_UP: ${{ steps.mode.outputs.catch-up }}
+          RUNS: ${{ inputs.runs }}
+          PAST: ${{ runner.temp }}/past
+        run: |
+          if [ "$CATCH_UP" = true ]; then
+            args=(--past "$PAST" --claude-version "$CLAUDE_CODE_VERSION")
+            if [ "$GITHUB_EVENT_NAME" = schedule ]; then args+=(--scheduled); fi
+            ./scripts/eval-catch-up.py plan "${args[@]}" > "$RUNNER_TEMP/plan.json"
+            jq . "$RUNNER_TEMP/plan.json"
+            {
+              echo "plan=$(jq -c . "$RUNNER_TEMP/plan.json")"
+              echo "due=$(jq '.due | length > 0' "$RUNNER_TEMP/plan.json")"
+              echo "run=$(jq -c .run "$RUNNER_TEMP/plan.json")"
+            } >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then  # a run on another branch never counts for the catch-up
+            ./scripts/eval-catch-up.py plan --run-only | jq -c --argjson runs "$RUNS" '.run + {runs: $runs}' | sed 's/^/run=/' >> "$GITHUB_OUTPUT"
+          fi
+
   evals:
+    needs: plan
+    if: needs.plan.outputs.catch-up == 'false' || needs.plan.outputs.due == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      refused: ${{ steps.again.outputs.refused }}
     steps:
-      # The secret itself reaches only the "Run suites" step; this step sees whether it is set.
+      # "Re-run failed jobs" keeps the old plan, so this job would run and pay for every case in it again.
+      - name: Refuse to run a catch-up again
+        id: again
+        if: needs.plan.outputs.catch-up == 'true' && github.run_attempt != '1'
+        run: |
+          echo "refused=true" >> "$GITHUB_OUTPUT"
+          echo "::error::A catch-up's evals can't be run again. Start a new catch-up: it runs what is still due."
+          exit 1
+      # The secret itself reaches only the steps that run the evals; this step sees whether it is set.
       - name: Require CLAUDE_CODE_OAUTH_TOKEN
         id: cred
         env:
@@ -59,8 +157,6 @@ jobs:
           node-version: "24"
       - name: Install Claude Code and its Linux sandbox
         if: steps.cred.outputs.ok == 'true'
-        env:
-          CLAUDE_CODE_VERSION: "2.1.302"  # the version evals/README.md's sandbox notes were taken on
         run: |
           sudo apt-get update -q && sudo apt-get install -yq bubblewrap socat
           # Ubuntu 24.04 strips capabilities from user namespaces: from unconfined processes
@@ -87,8 +183,24 @@ jobs:
             echo "::error::nested user namespaces are still restricted; every Bash call in the eval sandbox would fail"
             exit 1
           fi
+      - name: Note the commit and release tag for later catch-ups
+        if: steps.cred.outputs.ok == 'true' && needs.plan.outputs.run != ''
+        env:
+          RUN: ${{ needs.plan.outputs.run }}
+        run: |
+          mkdir -p eval-out
+          printf '%s\n' "$RUN" > eval-out/run.json
+      - name: Run the catch-up
+        if: steps.cred.outputs.ok == 'true' && needs.plan.outputs.catch-up == 'true'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}  # repo-github-setup's scaffold reads it; read-only
+          PLAN: ${{ needs.plan.outputs.plan }}
+          MAX_COST: ${{ inputs['max-cost-usd'] || 8 }}  # a scheduled run gets what is left of the weekly ceiling instead
+        run: |
+          ./scripts/eval-catch-up.py run --out eval-out --max-cost-usd "$MAX_COST" <<<"$PLAN"
       - name: Run suites
-        if: steps.cred.outputs.ok == 'true'
+        if: steps.cred.outputs.ok == 'true' && needs.plan.outputs.catch-up == 'false'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           GH_TOKEN: ${{ github.token }}  # repo-github-setup's scaffold reads it; read-only
@@ -113,8 +225,53 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
       - if: always() && steps.cred.outputs.ok == 'true'
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: skill-evals
           path: eval-out/
-          retention-days: 30
+          retention-days: 90  # the most a public repo allows: a case with no result left is due again
+
+  report:
+    needs: [plan, evals]
+    # A case that isn't reported, because the run was cancelled or this job failed, stays due.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.catch-up == 'true' && needs.evals.outputs.refused != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # Untrusted: an agent ran in the job that wrote it. It stays outside the checkout, and the script
+      # copies only numbers and known names from it.
+      - if: needs.evals.outputs.artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: skill-evals
+          path: ${{ runner.temp }}/results
+      - name: Download what earlier attempts reported
+        if: github.run_attempt != '1'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: skill-evals-reported-*
+          path: ${{ runner.temp }}/earlier
+      - name: Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+          EVALS_RESULT: ${{ needs.evals.result }}
+        run: |
+          ./scripts/eval-catch-up.py report --results "$RUNNER_TEMP/results" --evals-result "$EVALS_RESULT" \
+            --earlier "$RUNNER_TEMP/earlier" <<<"$PLAN"
+      - name: Save which cases were reported, for later catch-ups
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: skill-evals-reported-${{ github.run_attempt }}
+          path: reported.json
+          if-no-files-found: ignore
+          retention-days: 90  # as long as the results'
+

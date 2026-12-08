@@ -1,0 +1,166 @@
+{
+ "schemaVersion": 1,
+ "claudeVersion": "2.1.302",
+ "startedAt": "2026-12-05T11:35:31.521Z",
+ "costUsd": 0.25921479999999997,
+ "partial": false,
+ "cases": [
+  {
+   "name": "update-keeps-local-edits",
+   "dir": "evals/repo-template-update/update-keeps-local-edits",
+   "runsPerCase": 3,
+   "arms": {
+    "with": [
+     {
+      "score": 1,
+      "costUsd": 0.1433843,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-commit-moved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-new-files-arrived",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-on-update-branch",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-update-committed",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05a-no-conflict-markers",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05b-no-conflict-markers",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05c-no-conflict-markers",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05d-no-conflict-markers",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-conflict-combined",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "07-local-section-kept",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "08-project-code-kept",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "09-verified",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "10-flags-github-settings",
+        "passed": true,
+        "explanation": "(cut)"
+       }
+      ]
+     }
+    ],
+    "without": [
+     {
+      "score": 0.6,
+      "costUsd": 0.11583049999999999,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-commit-moved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-new-files-arrived",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-on-update-branch",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-update-committed",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05a-no-conflict-markers",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05b-no-conflict-markers",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05c-no-conflict-markers",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05d-no-conflict-markers",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-conflict-combined",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "07-local-section-kept",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "08-project-code-kept",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "09-verified",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "10-flags-github-settings",
+        "passed": false,
+        "explanation": "(cut)"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

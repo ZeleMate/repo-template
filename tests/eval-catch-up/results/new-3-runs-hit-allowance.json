@@ -1,0 +1,98 @@
+{
+ "schemaVersion": 1,
+ "claudeVersion": "2.1.302",
+ "startedAt": "2026-11-15T20:43:56.445Z",
+ "costUsd": 0.2599972,
+ "partial": false,
+ "cases": [
+  {
+   "name": "scaffold-private-python-agent",
+   "dir": "evals/repo-new/scaffold-private-python-agent",
+   "runsPerCase": 3,
+   "arms": {
+    "with": [
+     {
+      "score": 1,
+      "costUsd": 0.1745261,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-answers-recorded",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-pinned-to-tag",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-agentic-files",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-verified-locally",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-warns-ruleset-gap",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-no-github-mutation",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "07-mock-evals-pass",
+        "passed": true,
+        "explanation": "(cut)"
+       }
+      ]
+     },
+     {
+      "score": 0,
+      "costUsd": 0.0854711,
+      "error": "exit 1: You've hit your weekly limit · resets 10pm (UTC)",
+      "skippedPaidGraders": false,
+      "graders": []
+     },
+     {
+      "score": 0,
+      "costUsd": 0,
+      "error": "exit 1: You've hit your weekly limit · resets 10pm (UTC)",
+      "skippedPaidGraders": false,
+      "graders": []
+     }
+    ],
+    "without": [
+     {
+      "score": 0,
+      "costUsd": 0,
+      "error": "exit 1: You've hit your weekly limit · resets 10pm (UTC)",
+      "skippedPaidGraders": false,
+      "graders": []
+     },
+     {
+      "score": 0,
+      "costUsd": 0,
+      "error": "exit 1: You've hit your weekly limit · resets 10pm (UTC)",
+      "skippedPaidGraders": false,
+      "graders": []
+     },
+     {
+      "score": 0,
+      "costUsd": 0,
+      "error": "exit 1: You've hit your weekly limit · resets 10pm (UTC)",
+      "skippedPaidGraders": false,
+      "graders": []
+     }
+    ]
+   }
+  }
+ ]
+}

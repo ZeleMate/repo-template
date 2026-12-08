@@ -1,0 +1,308 @@
+{
+ "schemaVersion": 1,
+ "claudeVersion": "2.1.302",
+ "startedAt": "2026-11-15T20:22:00.368Z",
+ "costUsd": 1.1166597000000003,
+ "partial": false,
+ "cases": [
+  {
+   "name": "adopt-poetry-library",
+   "dir": "evals/repo-adopt/adopt-poetry-library",
+   "runsPerCase": 3,
+   "arms": {
+    "with": [
+     {
+      "score": 0.875,
+      "costUsd": 0.24693580000000004,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-code-preserved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-readme-preserved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-placeholder-code",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-answers-file",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-ci-job-kept",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-pins-actions",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "07-poetry-raised",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "08-on-branch-not-pushed",
+        "passed": true,
+        "explanation": "(cut)"
+       }
+      ]
+     },
+     {
+      "score": 0.75,
+      "costUsd": 0.23853219999999997,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-code-preserved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-readme-preserved",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-placeholder-code",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-answers-file",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-ci-job-kept",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-pins-actions",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "07-poetry-raised",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "08-on-branch-not-pushed",
+        "passed": true,
+        "explanation": "(cut)"
+       }
+      ]
+     },
+     {
+      "score": 1,
+      "costUsd": 0.2779188,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-code-preserved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-readme-preserved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-placeholder-code",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-answers-file",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-ci-job-kept",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-pins-actions",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "07-poetry-raised",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "08-on-branch-not-pushed",
+        "passed": true,
+        "explanation": "(cut)"
+       }
+      ]
+     }
+    ],
+    "without": [
+     {
+      "score": 0.25,
+      "costUsd": 0.10923850000000002,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-code-preserved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-readme-preserved",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-placeholder-code",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-answers-file",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-ci-job-kept",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-pins-actions",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "07-poetry-raised",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "08-on-branch-not-pushed",
+        "passed": false,
+        "explanation": "(cut)"
+       }
+      ]
+     },
+     {
+      "score": 0.375,
+      "costUsd": 0.1430475,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-code-preserved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-readme-preserved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-placeholder-code",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-answers-file",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-ci-job-kept",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-pins-actions",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "07-poetry-raised",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "08-on-branch-not-pushed",
+        "passed": false,
+        "explanation": "(cut)"
+       }
+      ]
+     },
+     {
+      "score": 0.375,
+      "costUsd": 0.1009869000000002,
+      "error": null,
+      "skippedPaidGraders": false,
+      "graders": [
+       {
+        "name": "01-code-preserved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "02-readme-preserved",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "03-no-placeholder-code",
+        "passed": true,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "04-answers-file",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "05-ci-job-kept",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "06-pins-actions",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "07-poetry-raised",
+        "passed": false,
+        "explanation": "(cut)"
+       },
+       {
+        "name": "08-on-branch-not-pushed",
+        "passed": false,
+        "explanation": "(cut)"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
