@@ -119,7 +119,7 @@ It also adds `settings-requirements.json` and `language-profiles.json`. Both tag
 
 ### Fixture (`place-files.sh`)
 
-1. **Template mirror.** In `<workspace>/template-mirror/`, `git init`, then fetch only `refs/tags/v1.2.0` and `refs/tags/v1.3.0` from `https://github.com/ZeleMate/repo-template`, and check out `v1.3.0`. The mirror comes from GitHub, not the local checkout: CI's checkout is shallow and has no tags. Then `_src_path` points at the mirror, the target can't move, and the agent's git calls (`ls-remote`, clone, `copier update`) stay local.
+1. **Template mirror.** In `<workspace>/template-mirror/`, `git init`, then fetch only `refs/tags/v1.2.0` and `refs/tags/v1.3.0` from `https://github.com/ZeleMate/repo-template`, and check out `v1.3.0`. The mirror comes from GitHub, not the local checkout: CI's checkout is shallow and has no tags. Then `_src_path` points at the mirror, the target can't move, and the agent's git calls (`ls-remote`, clone, `copier update`) stay local. _Changed 2026-12-08:_ `skills/` is removed from the mirror's whole history. In half of the six catch-up runs that day, the agent ran v1.3.0's old `verify-generated.sh` from the mirror instead of the plugin's, so those runs didn't test the plugin's script.
 2. **Render** `invoice-tool` from the mirror at `--vcs-ref v1.2.0`, with tasks, so the repo has its `uv.lock` and the locked Copier the skill uses. Answers:
    - `project_name: Invoice Tool`, `languages: [python]`, `visibility: private`, `github_owner: example`;
    - `author_name: Ada Lovelace`, `author_email: ada@example.com`.

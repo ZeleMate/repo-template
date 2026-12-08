@@ -21,7 +21,7 @@ Out of scope:
 | [Second](https://github.com/ZeleMate/repo-template/actions/runs/48006488100) | v2.1.0 | Nothing was due | $0.00 |
 | [Third](https://github.com/ZeleMate/repo-template/actions/runs/48013789648) | v2.1.1 | All five cases were due and completed without a drop. It commented on the open issue | $1.08 |
 
-The case has two copies of `verify-generated.sh`: the plugin's, and the old one in `template-mirror/`, a checkout of v1.3.0. The agent picks either.
+In these runs, the case had two copies of `verify-generated.sh`: the plugin's, and the old one in `template-mirror/`, a checkout of v1.3.0. The agent picked either. Since then, the mirror has no `skills/`, so only the plugin's is left.
 
 - In the first catch-up, the two runs that used the plugin's script failed `09-verified`, because it required the guard hook in a repo from before v2.1.0. The run that used the old script passed.
 - In the third, after the [fix](https://github.com/ZeleMate/repo-template/pull/131), one run used the plugin's script. The guard hook no longer failed there, and `09-verified` passed. The other two used the old script, so they say nothing about the fix.

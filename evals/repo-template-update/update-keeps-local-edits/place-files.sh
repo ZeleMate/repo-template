@@ -6,6 +6,8 @@
 # - template-mirror/ holds only the v1.2.0 and v1.3.0 tags, fetched from GitHub: CI's checkout is
 #   shallow and has no tags. invoice-tool's _src_path points at it, so the newest tag can't move and
 #   the agent's git calls (ls-remote, clone, copier update) stay local.
+# - The mirror's history has no skills/. Otherwise the agent could run v1.3.0's verify-generated.sh from
+#   it, or from a clone of it, instead of the plugin's, and the case wouldn't test the plugin's script.
 # - The render runs the template's tasks, so the repo has .github/tools/uv.lock, the locked Copier
 #   the skill updates with.
 # - Local edits, one commit each: a conflicting change to AGENTS.md's Python commands, a new AGENTS.md
@@ -19,6 +21,14 @@ git init -q template-mirror
 git -C template-mirror fetch -q --no-tags https://github.com/ZeleMate/repo-template \
   refs/tags/v1.2.0:refs/tags/v1.2.0 refs/tags/v1.3.0:refs/tags/v1.3.0
 git -C template-mirror -c advice.detachedHead=false checkout -q v1.3.0
+(
+  cd template-mirror
+  FILTER_BRANCH_SQUELCH_WARNING=1 git -c user.name=mirror -c user.email=mirror@example.com filter-branch \
+    --index-filter 'git rm -rq --cached --ignore-unmatch skills' --tag-name-filter cat -- --tags >/dev/null
+  git for-each-ref --format='delete %(refname)' refs/original | git update-ref --stdin
+  git -c advice.detachedHead=false checkout -q v1.3.0
+)
+[ -z "$(git -C template-mirror log --tags --format=%h -- skills)" ] || { echo "place-files.sh: template-mirror still has skills/" >&2; exit 1; }
 
 # 2. Render at v1.2.0, with tasks.
 answers=$(mktemp)
