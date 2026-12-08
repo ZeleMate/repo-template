@@ -1,9 +1,10 @@
 name: Skill evals
 
-# Runs the plugin's skill eval suites (evals/README.md), started by hand:
-# - a suite, or all four, with and without the plugin. All four at 3 runs per arm cost about $5.
-# - catch-up, on main only: the cases that are due, with the plugin only. It opens an issue when a
-#   skill gets worse (docs/specs/skill-eval-cadence.md, scripts/eval-catch-up.py, evals/triggers.json).
+# Runs the plugin's skill eval suites (evals/README.md):
+# - catch-up, daily and by hand, on main only: the cases that are due, with the plugin only. It opens an
+#   issue when a skill gets worse. The daily runs stay within about $5 over 7 days
+#   (docs/specs/skill-eval-cadence.md, scripts/eval-catch-up.py, evals/triggers.json).
+# - a suite, or all four, by hand, with and without the plugin. All four at 3 runs per arm cost about $5.
 # Costs are list-price estimates of Claude usage, drawn from the CLAUDE_CODE_OAUTH_TOKEN secret
 # (`claude setup-token`). Without the secret the evals job skips with a warning.
 # Scores are reported, not gated. repo-template-update's case is ci-only: its agent runs git, which
@@ -11,6 +12,8 @@ name: Skill evals
 # No job has both the Claude token and write access: evals runs agents, report writes issues.
 # A catch-up's report job can be run again. Its other jobs refuse: they would pay again for the same cases.
 on:
+  schedule:
+    - cron: "17 3 * * *"  # daily, off the hour: GitHub delays or drops scheduled runs at busy times
   workflow_dispatch:
     inputs:
       suite:
