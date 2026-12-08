@@ -21,7 +21,12 @@ Out of scope:
 | [Second](https://github.com/ZeleMate/repo-template/actions/runs/48006488100) | v2.1.0 | Nothing was due | $0.00 |
 | [Third](https://github.com/ZeleMate/repo-template/actions/runs/48013789648) | v2.1.1 | All five cases were due and completed without a drop. It commented on the open issue | $1.08 |
 
-In both runs that failed `09-verified`, the agent reported that `verify-generated.sh` required the guard hook in a repo from before v2.1.0. After the [fix](https://github.com/ZeleMate/repo-template/pull/131), no run reported it. `09-verified` still missed once in the third catch-up, with the judges split. In all six runs, the eval sandbox kept pre-commit from fetching its hooks from github.com, so the script ended with a failed check, and `09-verified` doesn't say whether that counts. It can therefore still miss without a change in the skill.
+The case has two copies of `verify-generated.sh`: the plugin's, and the old one in `template-mirror/`, a checkout of v1.3.0. The agent picks either.
+
+- In the first catch-up, the two runs that used the plugin's script failed `09-verified`, because it required the guard hook in a repo from before v2.1.0. The run that used the old script passed.
+- In the third, after the [fix](https://github.com/ZeleMate/repo-template/pull/131), one run used the plugin's script. The guard hook no longer failed there, and `09-verified` passed. The other two used the old script, so they say nothing about the fix.
+
+One of those two missed `09-verified`, with the judges split. In all six runs, the eval sandbox kept pre-commit from fetching its hooks from github.com, so the script ended with a failed check, and `09-verified` doesn't say whether that counts. It can therefore still miss without a change in the skill.
 
 ## 1. What makes a case due
 
