@@ -321,6 +321,22 @@ sed -i.bak 's/^languages: \[\]$/languages: [python]/' "$OUT/broken/.copier-answe
 rm -f "$OUT/broken/.github/language-profiles.json"
 check "exits 1 and names the unrendered tag, the invalid JSON and the missing language profiles" sh -c "out=\$(bash \"$VERIFY\" \"$OUT/broken\" 2>&1); rc=\$?; echo \"\$out\" | tail -40; [ \$rc = 1 ] && echo \"\$out\" | grep -q 'FAIL no unrendered template tags' && echo \"\$out\" | grep -q 'FAIL json valid' && echo \"\$out\" | grep -q 'FAIL language profiles'"
 
+# The guard hook must be there and executable if settings.json runs it. A repo from a template before
+# v2.1.0, or one that switched the hook off, doesn't run it and may not have it: that isn't a failure.
+echo "==> verify-generated.sh checks the guard hook only in a repo that uses it"
+rm -rf "${OUT:?}/no-guard"; cp -R "$(at base-priv)" "$OUT/no-guard"
+chmod -x "$OUT/no-guard/.claude/hooks/guard.sh"
+check "exits 1 if settings.json runs a guard.sh that isn't executable" sh -c "out=\$(bash \"$VERIFY\" \"$OUT/no-guard\" 2>&1); rc=\$?; echo \"\$out\" | tail -40; [ \$rc = 1 ] && echo \"\$out\" | grep -q 'FAIL guard hook executable'"
+rm "$OUT/no-guard/.claude/hooks/guard.sh"
+python3 - "$OUT/no-guard/.claude/settings.json" <<'PY'
+import json, sys
+settings = json.load(open(sys.argv[1]))
+del settings["hooks"]["PreToolUse"]
+json.dump(settings, open(sys.argv[1], "w"), indent=2)
+open(sys.argv[1], "a").write("\n")
+PY
+check "passes without guard.sh if settings.json doesn't run it" bash "$VERIFY" "$OUT/no-guard"
+
 echo
 if [[ ${#failed[@]} -eq 0 ]]; then
   echo "ALL CHECKS PASSED  ($OUT)"
