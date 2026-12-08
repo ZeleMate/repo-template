@@ -47,8 +47,10 @@ The workflow's `catch-up` choice runs only the cases that are **due**: those aff
 - Each due case runs once, with the plugin only. If a check fails, the case runs two more times. The same check failing in at least two of the three runs is a drop.
 - A drop opens an issue, `Skill eval drop: <suite>/<case>`, or comments on the open one. A later complete run without a drop comments there too. You close it.
 - Everything else is in the run's summary: scores, missed checks, cost, and what is still due.
-- The run turns red if it breaks (the sandbox preflight, a rejected token, an API error, a case that doesn't load), or if a case has been due for more than 7 days when it ends. Reaching a cost limit or running out of Claude allowance leaves it green, and the cases stay due.
+- The run turns red if it breaks (the sandbox preflight, a rejected token, an API error, a case that doesn't load, a failed GitHub call while reporting), or if a case has been due for more than 7 days when it ends. Reaching a cost limit or running out of Claude allowance leaves it green, and the cases stay due.
 - `max-cost-usd` caps each case's first run and its two repeats separately. `runs` isn't used.
+- A case stays due until its result is reported, so cancelling a catch-up loses no drop, but the case runs and costs again.
+- To retry after a failure, start a new catch-up. Its `plan` and `evals` jobs refuse to run again, because they would pay twice. If only the `report` job failed, you can run that job again for free.
 
 A suite you run by hand on `main` counts too: its cases stop being due if it completes. A run on a branch doesn't count. Changes to `scripts/run-evals.sh`, `scripts/eval-catch-up.py` or the workflow (other than the Claude Code version) make nothing due, so run a suite by hand after them. `python3 tests/eval-catch-up/test_catch_up.py` tests the script offline, and CI runs it.
 

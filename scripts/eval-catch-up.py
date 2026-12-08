@@ -174,6 +174,7 @@ class Outcome:
     runs: list
     cost: float = 0.0
     version: str = ""
+    assumed: float = 0.0  # the part of the cost that is the reserve of a call that left no readable result
 
     @property
     def misses(self):
@@ -189,6 +190,15 @@ class Outcome:
         return any(ALLOWANCE.search(p) for r in self.runs for p in r.problems)
 
 
+def read_started(results):
+    """{case: [the parts that were called]}, as `run` noted them."""
+    try:
+        raw = json.loads((results / "started.json").read_text())
+        return {case: [name for name in RUNS if name in parts] for case, parts in raw.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
 def outcome(results, case, checks=None, started=()):
     """`started`: the parts that were called. One that left no readable result is broken."""
     seen = Outcome("not started", [])
@@ -198,11 +208,14 @@ def outcome(results, case, checks=None, started=()):
             return seen
         try:
             cost, parts = read_result(path)
-            part = parts[case]
-        except (ValueError, KeyError):
+        except ValueError:
+            cost, parts = RESERVE * RUNS[name], {}  # it may have spent money before it broke
+            seen.assumed = cost
+        seen.cost += cost
+        if case not in parts:
             seen.state = "broken"
             return seen
-        seen.cost += cost
+        part = parts[case]
         seen.version = part.version
         seen.runs += [r for r in part.runs if checks is None or set(r.checks) <= checks]
         seen.state = classify(part, asked_for, checks)
@@ -229,23 +242,35 @@ def past_runs(past):
     return sorted(runs, key=lambda r: datetime.fromisoformat(r["started"]), reverse=True)
 
 
+def read_reported(folder):
+    """The cases in the reported.json files that a run's report job saved, one per attempt."""
+    return {case for path in folder.rglob("reported.json") for case in json.loads(path.read_text())}
+
+
 def read_records(root, past, commits):
-    records = {}
+    runs = []
     for run in past_runs(past):
-        results = past / str(run["id"])
         try:
-            info = json.loads((results / "run.json").read_text())
+            info = json.loads((past / str(run["id"]) / "run.json").read_text())
             commit, tag = str(info["commit"]), info["tag"] and str(info["tag"])
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        if commit not in commits:
-            continue
+        if commit in commits:
+            runs.append((run["id"], info, commit, tag))
+    # Newest commit first, because an old run can be started again. On the same commit, the later run.
+    age = {sha: i for i, sha in enumerate(commits)}
+    runs.sort(key=lambda r: age[r[2]])
+
+    records = {}
+    for run_id, info, commit, tag in runs:
+        results, reported = past / str(run_id), read_reported(past / "reported" / str(run_id))
         for case in all_cases(root):
             if case in records:
                 continue
             caught_up = outcome(results, case)
             if caught_up.state == "complete":
-                records[case] = Record(commit, tag, caught_up.version)
+                if case in reported:  # otherwise a drop could go unseen, so the case stays due
+                    records[case] = Record(commit, tag, caught_up.version)
             elif caught_up.state == "not started":  # a suite run by hand: one file for all the suite's cases
                 try:
                     part = read_result(results / case.split("/")[0] / "aggregate-result.json")[1][case]
@@ -262,11 +287,15 @@ def spent(past, now):
     for run in past_runs(past):
         if run["event"] != "schedule" or now - datetime.fromisoformat(run["started"]) > WINDOW:
             continue
-        for path in (past / str(run["id"])).rglob("aggregate-result.json"):
+        results = past / str(run["id"])
+        calls = {f"{case}/{name}" for case, names in read_started(results).items() for name in names}
+        for path in results.rglob("aggregate-result.json"):
+            calls.discard(path.parent.relative_to(results).as_posix())
             try:
                 total += read_result(path)[0]
             except ValueError:
-                total += RESERVE  # unreadable: assume it spent a run's reserve
+                total += RESERVE * RUNS.get(path.parent.name, 1)  # as in outcome()
+        total += sum(RESERVE * RUNS[call.rsplit("/", 1)[1]] for call in calls)  # those that left no file
     return total
 
 
@@ -437,9 +466,26 @@ def update_issue(item, seen, plan, env):
            data={"body": f"A later run completed without a drop. Missed checks: {misses_text(seen)}.\n\n- Workflow run: {run_url}"})
 
 
+def report_cases(plan, seen, earlier, reported_file, env):
+    """Report each complete case that isn't in `earlier`. Returns the cases for which a GitHub call failed."""
+    reported, failed = [], []
+    for item in plan["due"]:
+        case = item["case"]
+        if seen[case].state != "complete" or case in earlier:
+            continue
+        try:
+            update_issue(item, seen[case], plan, env)
+        except (subprocess.SubprocessError, OSError, ValueError) as e:
+            print(f"::error::{case} couldn't be reported: {type(e).__name__}", flush=True)
+            failed.append(case)
+            continue
+        reported.append(case)
+        reported_file.write_text(json.dumps(reported))  # after each case, in case the job is stopped
+    return failed
+
+
 def read_outcomes(root, plan, results):
-    started_file = results / "started.json"
-    started = json.loads(started_file.read_text()) if started_file.exists() else {}
+    started = read_started(results)
     return {d["case"]: outcome(results, d["case"], checks_of(root, d["case"]), started.get(d["case"], ()))
             for d in plan["due"]}
 
@@ -457,7 +503,7 @@ def summarise(plan, seen, evals_result, now):
         for d in ran:
             s = seen[d["case"]]
             score = f"{sum(r.score for r in s.runs) / len(s.runs):.2f}" if s.runs else "–"
-            lines.append(f"| `{d['case']}` | {describe(s)} | {score} | {misses_text(s)} | ${s.cost:.2f} |")
+            lines.append(f"| `{d['case']}` | {describe(s)} | {score} | {misses_text(s)} | ${s.cost:.2f}{f' (${s.assumed:.2f} assumed)' if s.assumed else ''} |")
         lines.append("")
     if still:
         lines += ["Still due:", "", "| Case | Since | Why it's due | This run |", "|---|---|---|---|"]
@@ -480,6 +526,13 @@ def summarise(plan, seen, evals_result, now):
     return "\n".join(lines) + "\n", bool(red)
 
 
+def write_summary(text):
+    print(text)
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(path, "a") as f:
+            f.write(text)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -494,6 +547,8 @@ def main():
     p = sub.add_parser("report")
     p.add_argument("--results", type=Path, required=True, help="the run's downloaded skill-evals artifact")
     p.add_argument("--evals-result", required=True, help="the evals job's result")
+    p.add_argument("--earlier", type=Path, required=True, help="directory with the reported.json of earlier attempts, if any")
+    p.add_argument("--reported", type=Path, required=True, help="file to write: the cases this attempt reported")
     args = parser.parse_args()
     now = datetime.now(timezone.utc)
 
@@ -511,14 +566,12 @@ def main():
         return 0 if run_plan(ROOT, plan, args.out, args.max_cost_usd) else 1
     seen = read_outcomes(ROOT, plan, args.results)
     summary, red = summarise(plan, seen, args.evals_result, now)
-    print(summary)
-    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(path, "a") as f:
-            f.write(summary)
-    for item in plan["due"]:  # after the summary, so a failed GitHub call doesn't lose it
-        if seen[item["case"]].state == "complete":
-            update_issue(item, seen[item["case"]], plan, os.environ)
-    return 1 if red else 0
+    write_summary(summary)  # before the GitHub calls, so a failed one doesn't lose it
+    failed = report_cases(plan, seen, read_reported(args.earlier), args.reported, os.environ)
+    if failed:
+        write_summary("\n**This run is red because a GitHub call failed.** These cases couldn't be reported, so they are still due:\n\n"
+                      + "".join(f"- `{case}`\n" for case in failed))
+    return 1 if red or failed else 0
 
 
 if __name__ == "__main__":

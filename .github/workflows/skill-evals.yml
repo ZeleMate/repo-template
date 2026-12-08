@@ -9,6 +9,7 @@ name: Skill evals
 # Scores are reported, not gated. repo-template-update's case is ci-only: its agent runs git, which
 # works in this Linux sandbox but not in a macOS one (evals/README.md).
 # No job has both the Claude token and write access: evals runs agents, report writes issues.
+# A catch-up's report job can be run again. Its other jobs refuse: they would pay again for the same cases.
 on:
   workflow_dispatch:
     inputs:
@@ -57,6 +58,10 @@ jobs:
             echo "::error::catch-up only runs on main, not on $GITHUB_REF_NAME. To test a branch, choose a suite."
             exit 1
           fi
+          if [ "$CATCH_UP" = true ] && [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then  # this run's own results and cost aren't in the plan
+            echo "::error::A catch-up can't be run again. Start a new one: it runs what is still due."
+            exit 1
+          fi
           echo "catch-up=$CATCH_UP" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -74,12 +79,18 @@ jobs:
           since=$(date -u -d '90 days ago' +%F)  # the artifacts' retention
           gh api --paginate "repos/$GH_REPO/actions/workflows/skill-evals.yml/runs?branch=main&status=completed&created=%3E%3D$since&per_page=100" \
             --jq '.workflow_runs[] | {id, event, branch: .head_branch, started: .run_started_at}' | jq -s . > "$PAST/runs.json"
-          gh api --paginate "repos/$GH_REPO/actions/artifacts?name=skill-evals&per_page=100" \
-            --jq '.artifacts[] | select(.expired | not) | .workflow_run.id' > "$RUNNER_TEMP/with-artifact"
+          gh api --paginate "repos/$GH_REPO/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | "\(.workflow_run.id) \(.name)"' > "$RUNNER_TEMP/artifacts"
           # A run in which nothing was due has no artifact. A failed download fails the job: planning
-          # without it would miss spending.
+          # without it would miss spending. What was reported comes from the report job, so it stays
+          # apart from the evals job's untrusted files.
           for id in $(jq -r '.[].id' "$PAST/runs.json"); do
-            if grep -qx "$id" "$RUNNER_TEMP/with-artifact"; then gh run download "$id" --name skill-evals --dir "$PAST/$id"; fi
+            if grep -qx "$id skill-evals" "$RUNNER_TEMP/artifacts"; then
+              gh run download "$id" --name skill-evals --dir "$PAST/$id"
+            fi
+            if grep -q "^$id skill-evals-reported-" "$RUNNER_TEMP/artifacts"; then
+              gh run download "$id" --pattern 'skill-evals-reported-*' --dir "$PAST/reported/$id"
+            fi
           done
       - name: Plan
         id: plan
@@ -112,7 +123,16 @@ jobs:
       contents: read
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
+      refused: ${{ steps.again.outputs.refused }}
     steps:
+      # "Re-run failed jobs" keeps the old plan, so this job would run and pay for every case in it again.
+      - name: Refuse to run a catch-up again
+        id: again
+        if: needs.plan.outputs.catch-up == 'true' && github.run_attempt != '1'
+        run: |
+          echo "refused=true" >> "$GITHUB_OUTPUT"
+          echo "::error::A catch-up's evals can't be run again. Start a new catch-up: it runs what is still due."
+          exit 1
       # The secret itself reaches only the steps that run the evals; this step sees whether it is set.
       - name: Require CLAUDE_CODE_OAUTH_TOKEN
         id: cred
@@ -214,7 +234,8 @@ jobs:
 
   report:
     needs: [plan, evals]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.catch-up == 'true' }}
+    # A case that isn't reported, because the run was cancelled or this job failed, stays due.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.catch-up == 'true' && needs.evals.outputs.refused != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -231,10 +252,26 @@ jobs:
         with:
           name: skill-evals
           path: ${{ runner.temp }}/results
+      - name: Download what earlier attempts reported
+        if: github.run_attempt != '1'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: skill-evals-reported-*
+          path: ${{ runner.temp }}/earlier
       - name: Report
         env:
           GH_TOKEN: ${{ github.token }}
           PLAN: ${{ needs.plan.outputs.plan }}
           EVALS_RESULT: ${{ needs.evals.result }}
         run: |
-          ./scripts/eval-catch-up.py report --results "$RUNNER_TEMP/results" --evals-result "$EVALS_RESULT" <<<"$PLAN"
+          ./scripts/eval-catch-up.py report --results "$RUNNER_TEMP/results" --evals-result "$EVALS_RESULT" \
+            --earlier "$RUNNER_TEMP/earlier" --reported "$RUNNER_TEMP/reported.json" <<<"$PLAN"
+      - name: Save which cases were reported, for later catch-ups
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: skill-evals-reported-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/reported.json
+          if-no-files-found: ignore
+          retention-days: 90  # as long as the results'
+
