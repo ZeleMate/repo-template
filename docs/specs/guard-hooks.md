@@ -183,7 +183,7 @@ No change to `REVIEW.md`, `docs/THREAT_MODEL.md`, `SETUP.md` or the README.
 
 _From [How is the guard hook written, and how does test-template.sh test it?](https://github.com/ZeleMate/repo-template/issues/99)._
 
-**`verify-generated.sh`:** one new check, "guard hook executable" (`test -x .claude/hooks/guard.sh`). `repo-adopt` and `repo-template-update` then get it for free.
+**`verify-generated.sh`:** one new check, "guard hook executable" (`test -x .claude/hooks/guard.sh`). It runs only if `.claude/settings.json` runs the hook, because templates before v2.1.0 don't have it and a repo can switch it off (section 4). `repo-adopt` and `repo-template-update` then get it for free.
 
 **`test-template.sh`:** a table test in the style of the `go-major-version` rows. It runs against the rendered `guard.sh` in two answer sets, `py` and `base-priv`, so it uses real rendered rules. Each row feeds `{"tool_input":{"command":"<cmd>"}}` on stdin with `CLAUDE_PROJECT_DIR` set to the answer set's directory. It expects exit 2 for **deny**, exit 0 plus `"permissionDecision":"ask"` for **ask**, and exit 0 with empty stdout for **pass**.
 
