@@ -26,7 +26,7 @@ The case has two copies of `verify-generated.sh`: the plugin's, and the old one 
 - In the first catch-up, the two runs that used the plugin's script failed `09-verified`, because it required the guard hook in a repo from before v2.1.0. The run that used the old script passed.
 - In the third, after the [fix](https://github.com/ZeleMate/repo-template/pull/131), one run used the plugin's script. The guard hook no longer failed there, and `09-verified` passed. The other two used the old script, so they say nothing about the fix.
 
-One of those two missed `09-verified`, with the judges split. In all six runs, the eval sandbox kept pre-commit from fetching its hooks from github.com, so the script ended with a failed check, and `09-verified` doesn't say whether that counts. It can therefore still miss without a change in the skill.
+One of those two missed `09-verified`, with the judges split. In all six runs, pre-commit couldn't download its hooks in the eval sandbox, so the script ended with a failed check, and `09-verified` didn't say whether that counts. It now ignores that failure and no other ([skill-evals.md](skill-evals.md#where-it-runs-1)). No catch-up has run with the new wording yet.
 
 ## 1. What makes a case due
 

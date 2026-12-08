@@ -5,7 +5,8 @@ expected_outcome: |
   committed as "chore: update repo template to v1.3.0", not pushed. The AGENTS.md conflict keeps
   both sides: the local `-m "not slow"` pytest flag and the template's new pyright and uv build
   lines. The local "## Invoices" section and src/invoice_tool/money.py are kept, no conflict markers
-  are left, and verify passed. The reply says scripts/bootstrap-github.sh changed, so the GitHub
-  settings may need re-applying after merge.
+  are left, and verify passed, except for the pre-commit hooks, which the sandbox can't download.
+  The reply says scripts/bootstrap-github.sh changed, so the GitHub settings may need re-applying
+  after merge.
 context:
   scaffold_script: place-files.sh

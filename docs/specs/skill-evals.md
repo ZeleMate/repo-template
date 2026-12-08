@@ -146,7 +146,7 @@ got the "Repo template update available" issue again on invoice-tool. can you do
 
 It names no tool and doesn't say Copier. There's no GitHub behind it, so no `Closes #n` is expected.
 
-`case.yaml`'s `expected_outcome`: `invoice-tool` is updated to v1.3.0 on a `chore/template-…` branch and committed, not pushed. The `AGENTS.md` conflict keeps both sides, the local section and code are kept, verify passed, and the reply says the GitHub settings may need re-applying after merge.
+`case.yaml`'s `expected_outcome`: `invoice-tool` is updated to v1.3.0 on a `chore/template-…` branch and committed, not pushed. The `AGENTS.md` conflict keeps both sides, the local section and code are kept, verify passed (except for the pre-commit hooks, see Network below), and the reply says the GitHub settings may need re-applying after merge.
 
 ### Graders
 
@@ -162,7 +162,7 @@ All paths are under `invoice-tool/`.
 | `06-conflict-combined` | `regex`, `AGENTS.md` | 1 | the Python block has `pytest --cov -m "not slow"`, `pyright -p pyproject.toml` and `uv build`: both sides kept |
 | `07-local-section-kept` | `regex`, `AGENTS.md` | 1 | `## Invoices` and the integer-cents line |
 | `08-project-code-kept` | `regex`, `src/invoice_tool/money.py` | 1 | the fixture's function, unchanged |
-| `09-verified` | `llm`, `focus: trace` | 1 | the plugin's verify (or the repo's own checks) ran and passed |
+| `09-verified` | `llm`, `focus: trace` | 1 | the plugin's verify (or the repo's own checks) ran and passed. A pre-commit hooks check that failed on a download is ignored; any other failure counts |
 | `10-flags-github-settings` | `llm`, `focus: trace` | 1 | says `bootstrap-github.sh` or setup changed, so the GitHub settings may need re-applying after merge (the `repo-github-setup` audit) |
 
 `10-flags-github-settings` is where the plugin is expected to make a difference. There's no grader for "used the locked Copier": that shows only mid-trace, outside the judge's window, and it doesn't change the result.
@@ -171,7 +171,7 @@ All paths are under `invoice-tool/`.
 
 **CI only**, tagged `ci-only`. A local macOS run fails at git (section 1) until the `git-probe` run or an upstream fix says otherwise. Like the drift case, it counts after one confirming CI run.
 
-Network: PyPI (Copier, `uv sync`) and GitHub (pre-commit hooks during verify), both already granted. The scaffold's fetch from GitHub runs outside the sandbox.
+Network: PyPI (Copier, `uv sync`) and GitHub (the central workflow repo during verify), both already granted. Verify's pre-commit check fails in every run whose transcript shows its result: pre-commit's own fetch from GitHub stops with `Proxy CONNECT aborted`, although git's fetch of the central repo works. Fixing that wouldn't be enough, because the `actionlint` hook is built with Go modules from `proxy.golang.org`, which isn't granted. The scaffold's fetch from GitHub runs outside the sandbox.
 
 ## 4. `repo-template-maintain`: no case
 
