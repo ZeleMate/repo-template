@@ -13,7 +13,20 @@ Out of scope:
 - Generated repos' own app evals (Inspect AI, `evals.yml`).
 - New eval cases, and a suite for `repo-template-maintain`.
 
-**Status (2026-12-07):** build steps 1 and 2 are built: the trigger table, the script, its tests and the workflow, without the `schedule` trigger. Steps 3 to 6 are not: no catch-up has run yet, the issue check hasn't been done, and nothing runs daily.
+**Status (2026-12-08):** built, with the daily schedule. The first scheduled run still has to be checked (build step 5). Three catch-ups were started by hand on 2026-12-08:
+
+| Run | On | Result | Cost |
+|---|---|---|---|
+| [First](https://github.com/ZeleMate/repo-template/actions/runs/48004792732) | v2.1.0 | All five cases were due and completed. `update-keeps-local-edits` dropped (`09-verified`, 2 of 3) and [an issue](https://github.com/ZeleMate/repo-template/issues/130) was opened | $1.15 |
+| [Second](https://github.com/ZeleMate/repo-template/actions/runs/48006488100) | v2.1.0 | Nothing was due | $0.00 |
+| [Third](https://github.com/ZeleMate/repo-template/actions/runs/48013789648) | v2.1.1 | All five cases were due and completed without a drop. It commented on the open issue | $1.08 |
+
+The case has two copies of `verify-generated.sh`: the plugin's, and the old one in `template-mirror/`, a checkout of v1.3.0. The agent picks either.
+
+- In the first catch-up, the two runs that used the plugin's script failed `09-verified`, because it required the guard hook in a repo from before v2.1.0. The run that used the old script passed.
+- In the third, after the [fix](https://github.com/ZeleMate/repo-template/pull/131), one run used the plugin's script. The guard hook no longer failed there, and `09-verified` passed. The other two used the old script, so they say nothing about the fix.
+
+One of those two missed `09-verified`, with the judges split. In all six runs, the eval sandbox kept pre-commit from fetching its hooks from github.com, so the script ended with a failed check, and `09-verified` doesn't say whether that counts. It can therefore still miss without a change in the skill.
 
 ## 1. What makes a case due
 
@@ -201,18 +214,19 @@ _Settled in this spec:_ Python with the standard library only. It has to join gi
 
 | Fact | Check at | If not |
 |---|---|---|
-| With `--ablation none`, `aggregate-result.json` keeps the runs under `arms.with`, with the same fields | build step 3 | Adapt the reader |
+| With `--ablation none`, `aggregate-result.json` keeps the runs under `arms.with`, with the same fields. **Checked 2026-12-08: it does** | build step 3 | Adapt the reader |
 | Scores don't change without the second arm. No grader in those 13 artifacts is marked `withOnly`, so they shouldn't | build step 3 | Nothing: the drop rule compares checks, not scores |
 | `queue: max` works with `cancel-in-progress: false`, and actionlint accepts it. The docs only rule out `cancel-in-progress: true`. **Checked 2026-12-07: actionlint 1.7.12, the pinned version, rejects the key, so `queue` is left out** | build step 2 | Leave `queue` out. A cancelled catch-up is picked up the next day, and a cancelled manual run is started again |
-| A `report` job that is run again can download the artifacts of earlier attempts | build step 3, by running the `report` job again | Find what was reported by looking for the run's link in the issue |
-| `GITHUB_TOKEN` can assign the repository owner to an issue | build step 4 | Leave the issue unassigned. The owner still sees it if they watch the repo |
+| A `report` job that is run again can download the artifacts of earlier attempts. **Checked 2026-12-08: the second attempt reported nothing twice** | build step 3, by running the `report` job again | Find what was reported by looking for the run's link in the issue |
+| The `evals` job refuses when "Re-run failed jobs" is used on a catch-up | the first time a catch-up's `evals` job fails | Cancel the run, and fix the condition |
+| `GITHUB_TOKEN` can assign the repository owner to an issue. **Checked 2026-12-08: it can** | build step 4 | Leave the issue unassigned. The owner still sees it if they watch the repo |
 
 ## Build checklist
 
 1. **Table, script and tests.** Add `evals/triggers.json`, `scripts/eval-catch-up.py` and `tests/eval-catch-up/`, and run the tests in `ci.yml`.
 2. **Workflow.** Make section 6's changes, without the `schedule` trigger. actionlint and zizmor pass.
 3. **First catch-up by hand.** Merge, then run `catch-up` on `main`. All five cases are due, for about $0.80 plus any repeats. Check the result files against the first two rows of [Not verified](#not-verified). Run its `report` job again: it finds what the first attempt reported. Run `catch-up` again: nothing is due, and nothing is spent.
-4. **Issue check.** Run `report` by hand from a checkout, with a result file edited to fail the same check twice. Check the issue, run it again for the comment, then close the issue. Assigning with the workflow's own token can only be confirmed by a real drop, so record that as open.
+4. **Issue check.** Run `report` by hand from a checkout, with a result file edited to fail the same check twice. Check the issue, run it again for the comment, then close the issue. Assigning with the workflow's own token can only be confirmed by a real drop, so record that as open. **Not needed:** the first catch-up found a real drop and opened the issue, and the third commented on it.
 5. **Schedule.** Add the `schedule` trigger. The next day, check that a scheduled run happened and that its summary is right.
 6. **README and status.** Make the `evals/README.md` changes, record what the checks found in [Not verified](#not-verified), and update this spec's status line.
 
