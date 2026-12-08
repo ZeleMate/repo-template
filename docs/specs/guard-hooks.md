@@ -12,7 +12,7 @@ Out of scope:
 - Guard hooks for this template repo itself.
 - Claude Code's OS sandbox settings in generated repos.
 
-**Status (2026-12-06):** built, not released. The live check (step 4 of the [build checklist](#build-checklist)) passed. Where building settled a detail, the section says _settled while building_.
+**Status (2026-12-08):** built, and released in v2.1.0. The live check (step 4 of the [build checklist](#build-checklist)) passed. Where building settled a detail, the section says _settled while building_.
 
 ## 1. What the guards are for
 
