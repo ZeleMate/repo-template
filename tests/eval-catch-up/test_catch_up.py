@@ -443,8 +443,9 @@ class RunCase(Case):
         summary, red = cu.summarise(plan, seen, evals_result, now)
         self.reported = self.tmp / "reported.json"
         self.reported.unlink(missing_ok=True)
-        with mock.patch.object(cu, "gh", gh), contextlib.redirect_stdout(io.StringIO()):
-            self.unreported = cu.report_cases(plan, seen, set(earlier), self.reported, ENV)
+        with mock.patch.object(cu, "gh", gh), mock.patch.object(cu, "REPORTED", self.reported), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.unreported = cu.report_cases(plan, seen, set(earlier), ENV)
         return summary, red, writes
 
     def saved(self):
@@ -654,19 +655,23 @@ class Report(RunCase):
     def test_the_command_is_red_and_says_so_when_a_case_was_not_reported(self):
         plan = self.two_drops()
         summary = self.tmp / "summary.md"
+        self.reported = self.tmp / "reported.json"
         for fails, code in ((False, 0), (True, 1)):
             summary.write_text("")
             gh = mock.Mock(side_effect=subprocess.CalledProcessError(1, "gh") if fails else None, return_value=[[]])
             argv = ["x", "report", "--results", str(self.out), "--evals-result", "success",
-                    "--earlier", str(self.tmp / "none"), "--reported", str(self.tmp / "r.json")]
+                    "--earlier", str(self.tmp / "none")]
+            self.reported.unlink(missing_ok=True)
             plan["due"] = [{**d, "since": datetime.now(timezone.utc).isoformat()} for d in plan["due"]]
-            with mock.patch.object(cu, "gh", gh), mock.patch.object(sys, "argv", argv), \
+            with mock.patch.object(cu, "gh", gh), mock.patch.object(cu, "REPORTED", self.reported), \
+                    mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(sys, "stdin", io.StringIO(json.dumps(plan))), \
                     mock.patch.dict(os.environ, {**ENV, "GITHUB_STEP_SUMMARY": str(summary)}), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(cu.main(), code)
             self.assertIn("**Drop**", summary.read_text())
             self.assertEqual("couldn't be reported" in summary.read_text(), fails)
+            self.assertEqual(self.saved(), None if fails else [UPDATE, ADOPT])
 
     def test_judge_and_agent_text_never_reaches_github(self):
         plan = make_plan(UPDATE)

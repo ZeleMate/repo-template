@@ -33,6 +33,7 @@ OVERDUE = timedelta(days=7)
 RUNS = {"first": 1, "repeats": 2}  # runs per call, by the directory the call writes to
 ALLOWANCE = re.compile(r"hit your (weekly|session) limit")  # free text, not a code
 NOT_A_SUITE = {"sandbox-probe"}
+REPORTED = Path("reported.json")  # `report` writes it in the working directory: the cases it reported
 ISSUE_AUTHOR = "github-actions[bot]"
 
 
@@ -244,7 +245,7 @@ def past_runs(past):
 
 def read_reported(folder):
     """The cases in the reported.json files that a run's report job saved, one per attempt."""
-    return {case for path in folder.rglob("reported.json") for case in json.loads(path.read_text())}
+    return {case for path in folder.rglob(REPORTED.name) for case in json.loads(path.read_text())}
 
 
 def read_records(root, past, commits):
@@ -466,7 +467,7 @@ def update_issue(item, seen, plan, env):
            data={"body": f"A later run completed without a drop. Missed checks: {misses_text(seen)}.\n\n- Workflow run: {run_url}"})
 
 
-def report_cases(plan, seen, earlier, reported_file, env):
+def report_cases(plan, seen, earlier, env):
     """Report each complete case that isn't in `earlier`. Returns the cases for which a GitHub call failed."""
     reported, failed = [], []
     for item in plan["due"]:
@@ -480,7 +481,7 @@ def report_cases(plan, seen, earlier, reported_file, env):
             failed.append(case)
             continue
         reported.append(case)
-        reported_file.write_text(json.dumps(reported))  # after each case, in case the job is stopped
+        REPORTED.write_text(json.dumps(reported))  # after each case, in case the job is stopped
     return failed
 
 
@@ -548,7 +549,6 @@ def main():
     p.add_argument("--results", type=Path, required=True, help="the run's downloaded skill-evals artifact")
     p.add_argument("--evals-result", required=True, help="the evals job's result")
     p.add_argument("--earlier", type=Path, required=True, help="directory with the reported.json of earlier attempts, if any")
-    p.add_argument("--reported", type=Path, required=True, help="file to write: the cases this attempt reported")
     args = parser.parse_args()
     now = datetime.now(timezone.utc)
 
@@ -567,7 +567,7 @@ def main():
     seen = read_outcomes(ROOT, plan, args.results)
     summary, red = summarise(plan, seen, args.evals_result, now)
     write_summary(summary)  # before the GitHub calls, so a failed one doesn't lose it
-    failed = report_cases(plan, seen, read_reported(args.earlier), args.reported, os.environ)
+    failed = report_cases(plan, seen, read_reported(args.earlier), os.environ)
     if failed:
         write_summary("\n**This run is red because a GitHub call failed.** These cases couldn't be reported, so they are still due:\n\n"
                       + "".join(f"- `{case}`\n" for case in failed))

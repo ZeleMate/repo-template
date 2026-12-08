@@ -265,13 +265,13 @@ jobs:
           EVALS_RESULT: ${{ needs.evals.result }}
         run: |
           ./scripts/eval-catch-up.py report --results "$RUNNER_TEMP/results" --evals-result "$EVALS_RESULT" \
-            --earlier "$RUNNER_TEMP/earlier" --reported "$RUNNER_TEMP/reported.json" <<<"$PLAN"
+            --earlier "$RUNNER_TEMP/earlier" <<<"$PLAN"
       - name: Save which cases were reported, for later catch-ups
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: skill-evals-reported-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/reported.json
+          path: reported.json
           if-no-files-found: ignore
           retention-days: 90  # as long as the results'
 
