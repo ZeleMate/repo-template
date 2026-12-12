@@ -8,6 +8,10 @@ A Copier template that stamps a production baseline (CI, security scanning, rele
 The Copier source in this repo (`copier.yml` plus `template/`), released as semver tags.
 _Avoid_: starter, scaffold, boilerplate
 
+**Template release**:
+A semver tag of the template, made when it has a change worth taking into generated repos. The plugin is versioned separately.
+_Avoid_: plugin release, template version bump
+
 **Generated repo**:
 A repo stamped from the template, carrying a `.copier-answers.yml` that ties it back to a template version.
 _Avoid_: child repo, downstream repo, project
