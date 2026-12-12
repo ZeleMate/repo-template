@@ -80,6 +80,14 @@ _Avoid_: misconfiguration, deviation
 Where a generated repo's recorded template version is older than the newest template release. It says nothing about the repo's GitHub settings, nor about its central workflows, which move on their own.
 _Avoid_: drift (that is GitHub settings and secrets), outdated, stale
 
+**Active repo**:
+A generated repo whose maintainer plans to change what it does in the coming weeks, so it has to keep up with template releases. Upkeep alone, such as dependency bumps, doesn't make a repo active.
+_Avoid_: maintained repo, live repo
+
+**Quiet repo**:
+A generated repo whose maintainer has no such plans; it may lag behind the template on purpose, and only has to take security fixes.
+_Avoid_: archived repo (that is read-only on GitHub), stale repo, abandoned repo
+
 **Unreadable setting**:
 A settings requirement whose live value can't be read, usually for lack of admin rights or a plan limit; it is not drift, because nothing shows it differs.
 _Avoid_: unknown drift, failed check
