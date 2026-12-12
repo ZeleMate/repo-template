@@ -3,8 +3,8 @@ name: Release
 
 # release-please keeps a release PR open from Conventional Commit titles; merging it tags and releases.
 # It needs a RELEASE_PLEASE_TOKEN secret (fine-grained PAT on this repo: contents + pull requests
-# read/write). GITHUB_TOKEN can't do it: the bootstrap stops Actions from opening PRs, and PRs it
-# opens wouldn't trigger CI, so the release PR's ci-ok check would never run.
+# read/write). GITHUB_TOKEN can't do it: the bootstrap stops Actions from opening PRs. Even if it
+# could, CI on those PRs, ci-ok included, would wait until someone approves the runs.
 #
 # Releases are created as drafts (with their tag) and published by the sbom job once the SBOM
 # is attached: an immutable release can't take assets after it is published.
