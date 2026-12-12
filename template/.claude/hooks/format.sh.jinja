@@ -5,7 +5,9 @@ set -uo pipefail
 command -v jq >/dev/null 2>&1 || exit 0
 file=$(jq -r '.tool_input.file_path // empty')
 [ -n "$file" ] && [ -f "$file" ] || exit 0
+[% if 'python' in languages or 'typescript' in languages or 'go' in languages %]
 root="${CLAUDE_PROJECT_DIR:-.}"
+[% endif %]
 
 case "$file" in
 [% if baseline %]
