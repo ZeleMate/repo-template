@@ -4,7 +4,7 @@
 # Every answer set goes through skills/repo-new/scripts/verify-generated.sh, the same checker the skills
 # run on a real repo; this script adds only the assertions about the template itself.
 # Needs: uv, pnpm, node, git; cargo and go optional (Rust and Go checks are skipped without them);
-# actionlint, zizmor, osv-scanner and golangci-lint optional.
+# actionlint, zizmor, osv-scanner, golangci-lint and shellcheck optional.
 set -euo pipefail
 
 TEMPLATE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -174,6 +174,30 @@ check "dependabot automerge uses a merge method the repo and its rulesets allow"
 check "TypeScript repos ship an osv-scanner accept list whose entries all expire" sh -c "for f in \"$(at ts)/osv-scanner.toml\" \"$(at multi)/typescript/osv-scanner.toml\"; do [ -f \"\$f\" ] && [ \"\$(grep -c '^\[\[IgnoredVulns\]\]' \"\$f\")\" = \"\$(grep -c '^ignoreUntil = ' \"\$f\")\" ] || exit 1; done; test ! -e \"$(at py)/osv-scanner.toml\""
 check "uncapped Python tests the floor ($(answer py python_version)) up to the newest known ($PY_NEWEST)" \
   grep -qF "python-versions: '$(ci_versions "$(answer py python_version)" "$PY_NEWEST")'" "$(at py)/.github/workflows/ci.yml"
+
+# At ShellCheck's default severity: a repo may lint every script it has, the template's included.
+if command -v shellcheck >/dev/null; then
+  for s in "${SETS[@]}"; do
+    check "$s: shellcheck finds nothing in the scripts the template ships" sh -c "cd \"$(at "$s")\" && shellcheck scripts/*.sh .claude/hooks/*.sh"
+  done
+else
+  echo "    skip shellcheck of the shipped scripts (shellcheck not installed)"
+fi
+# trim_blocks eats the newline after a block tag that ends a line of text; +%] keeps it.
+HEADINGS_CHECK='
+import pathlib, subprocess, sys
+d = pathlib.Path(sys.argv[1])
+files = subprocess.run(["git", "-C", d, "ls-files", "-co", "--exclude-standard", "*.md"], capture_output=True, text=True, check=True).stdout.split("\n")
+problems = []
+for f in filter(None, files):
+    prev, code = "", False
+    for n, line in enumerate((d / f).read_text().splitlines(), 1):
+        if line.startswith("```"): code = not code
+        elif not code and line.startswith("##") and prev not in ("", "---"): problems.append(f"{f}:{n}: {line}")
+        prev = line
+sys.exit("\n".join(problems) or None)
+'
+for s in "${SETS[@]}"; do check "$s: every Markdown heading has a blank line above it" python3 -c "$HEADINGS_CHECK" "$(at "$s")"; done
 
 # Guards (docs/specs/guard-hooks.md): the rules each answer set must have, then guard.sh's decisions.
 GUARD_RULES_CHECK='
