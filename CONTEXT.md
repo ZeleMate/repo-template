@@ -76,6 +76,10 @@ _Avoid_: desired state, hardened settings, baseline (that is a repo with no mana
 Where a generated repo's live GitHub state misses its settings or secret requirements: a setting that re-running bootstrap would overwrite, or a needed secret that isn't set.
 _Avoid_: misconfiguration, deviation
 
+**Template lag**:
+Where a generated repo's recorded template version is older than the newest template release. It says nothing about the repo's GitHub settings, nor about its central workflows, which move on their own.
+_Avoid_: drift (that is GitHub settings and secrets), outdated, stale
+
 **Unreadable setting**:
 A settings requirement whose live value can't be read, usually for lack of admin rights or a plan limit; it is not drift, because nothing shows it differs.
 _Avoid_: unknown drift, failed check
