@@ -79,7 +79,7 @@ gen base -d languages='[]' -d visibility=private -d agentic=false
 for d in pub priv pro base; do
   check "$d: bootstrap parses" bash -n "$OUT/$d/scripts/bootstrap-github.sh"
   check "$d: settings requirements are valid JSON" jq -e '.settings | length > 0' "$OUT/$d/.github/settings-requirements.json"
-  if command -v shellcheck >/dev/null; then check "$d: shellcheck bootstrap" shellcheck -S warning "$OUT/$d/scripts/bootstrap-github.sh"; fi
+  if command -v shellcheck >/dev/null; then check "$d: shellcheck bootstrap" shellcheck "$OUT/$d/scripts/bootstrap-github.sh"; fi
 done
 command -v shellcheck >/dev/null || echo "    skip shellcheck of the rendered bootstrap (shellcheck not installed)"
 

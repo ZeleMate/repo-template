@@ -90,6 +90,7 @@ gh_write() {
 # ------------------------------------------------------------------ reading the requirements
 # covers($w): GitHub's answer has everything in $w. Objects: every key in $w, recursively. Arrays:
 # every element of $w is covered by some element. Anything else: equal. misses lists what isn't.
+# shellcheck disable=SC2016 # the $names are jq's
 JQ_LIB='
 def path_join($p; $k): if $p == "" then $k else "\($p).\($k)" end;
 def show: if type == "string" then . else tojson end;
@@ -101,10 +102,10 @@ def covers($w):
   else . == $w end;
 def misses($w; $p):
   if ($w | type) == "object" then
-    if type != "object" then "unknown\t\($p): not in GitHub'"'"'s answer"
+    if type != "object" then "unknown\t\($p): not in GitHub\u0027s answer"
     else . as $g | $w | to_entries[] | . as $e
       | if ($g | has($e.key)) then ($g[$e.key] | misses($e.value; path_join($p; $e.key)))
-        else "unknown\t\(path_join($p; $e.key)): not in GitHub'"'"'s answer" end
+        else "unknown\t\(path_join($p; $e.key)): not in GitHub\u0027s answer" end
     end
   elif ($w | type) == "array" then
     if type != "array" then "drift\t\($p) = \(show) (want \($w | show))"
