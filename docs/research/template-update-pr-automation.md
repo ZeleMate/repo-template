@@ -6,7 +6,7 @@ Question ([#138](https://github.com/ZeleMate/repo-template/issues/138), on map [
 
 - **A GitHub Actions workflow** can run `copier update` and open the PR, but not with `GITHUB_TOKEN` alone. That token can't be given permission to change `.github/workflows/`, and the bootstrap forbids it to open PRs. It needs a fine-grained PAT or a GitHub App with Contents, Pull requests and Workflows, all write. PRs opened with either one trigger CI normally.
 - **Renovate's Copier manager** can run for this alone next to Dependabot, but only self-hosted, with the same kind of credential. The free Mend-hosted app is ruled out, because it never passes `--trust` and this template fails without it. Renovate also doesn't support the `gh:` source that all nine generated repos record.
-- **A scheduled Claude task** is the only option that can resolve conflicts and re-lock dependencies by itself. All three forms stop at `git push` with today's `.claude/settings.json`, whose `ask` rule on `git push` needs a person in every permission mode. A cloud task or a Desktop task waits for an answer. Claude in GitHub Actions gets a denial.
+- **A scheduled Claude task** is the only option that can resolve conflicts and re-lock dependencies by itself. With the template's `.claude/settings.json`, all three forms stop at `git push`, because its `ask` rule needs a person in every permission mode. A cloud task or a Desktop task waits for an answer. Claude in GitHub Actions gets a denial. Seven of the nine repos keep that rule; DeepSeek-demo-implementation and forge-lab have removed it.
 
 Two facts apply to every option. `copier update` **exits 0 when it leaves conflict markers**, so a script that only checks the exit code opens a PR with markers in it. And `--defaults` **answers a new question silently**, so only the `.copier-answers.yml` diff shows it.
 
@@ -16,7 +16,7 @@ Checked 2026-12-12 against template v2.1.1. Each claim is **documented** (linked
 
 | | 1. Workflow in the repo | 2a. Renovate, Mend-hosted free | 2b. Renovate, self-hosted | 3a. Claude cloud task | 3b. Claude Desktop task | 3c. Claude in GitHub Actions |
 |---|---|---|---|---|---|---|
-| **Works today?** | After adding a credential | **No** (no `--trust`, no `gh:`) | After adding a credential and changing `_src_path` | Not past `git push` | Not past `git push` | Not past `git push` |
+| **Works today?** | After adding a credential | **No** (no `--trust`, no `gh:`) | After adding a credential and changing `_src_path` | Not past `git push` where the `ask` rule is kept | Not past `git push` where the `ask` rule is kept | Not past `git push` where the `ask` rule is kept |
 | **GitHub credential** | Fine-grained PAT or App token: Contents, Pull requests, Workflows write | Mend's app | PAT or App, with a longer permission list | The user's GitHub connection, held by Anthropic | The machine's own git and `gh` login | Claude App token, or your own PAT or App token |
 | **Other credential** | none | none | none | Claude subscription | Claude subscription | `CLAUDE_CODE_OAUTH_TOKEN` or an API key |
 | **Stored in** | Actions secret | Mend | Actions secret | claude.ai account | Local keychain or `gh` config | Actions secrets |
@@ -119,7 +119,9 @@ Links are to Renovate's source at [`dd4c4be`](https://github.com/renovatebot/ren
 
 ### What all three forms share
 
-**The push stops them.** Every template version the repos are on renders `"ask": ["Bash(git push *)", …]` into `.claude/settings.json` (checked at v1.1.1, v1.1.3, v1.3.1 and v2.1.0). No permission mode auto-approves a tool call that matches an `ask` rule, not even `bypassPermissions` ([Actions no mode auto-approves](https://code.claude.com/docs/en/permission-modes#actions-no-mode-auto-approves)). An allow rule doesn't override it either ([Permissions](https://code.claude.com/docs/en/permissions#manage-permissions)). So an unattended run needs a change to that rule, or a push that happens outside Claude's shell.
+**The push stops them where the rule is kept.** Every template version the repos are on renders `"ask": ["Bash(git push *)", …]` into `.claude/settings.json` (checked at v1.1.1, v1.1.3, v1.3.1 and v2.1.0). No permission mode auto-approves a tool call that matches an `ask` rule, not even `bypassPermissions` ([Actions no mode auto-approves](https://code.claude.com/docs/en/permission-modes#actions-no-mode-auto-approves)). An allow rule doesn't override it either ([Permissions](https://code.claude.com/docs/en/permissions#manage-permissions)). So an unattended run needs a change to that rule, or a push that happens outside Claude's shell.
+
+Two repos have changed it (checked 2026-12-12 on their default branches). DeepSeek-demo-implementation allows `git push` and denies force pushes. forge-lab has no `ask` or `allow` rule for it and denies force pushes, so the permission mode decides. The other seven keep the template's rule, including miniharness and bubble-trouble.
 
 **The skill expects a person.** It tells Claude to ask about each new question and about contradictory changes, and to push "with the user's go-ahead". A stored prompt would have to settle those in advance. For cloud tasks the docs add that the stored prompt "can't act as approval or consent for actions during the run" ([Scheduled tasks](https://code.claude.com/docs/en/routines#create-from-the-web)).
 
