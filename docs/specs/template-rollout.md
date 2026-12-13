@@ -16,7 +16,7 @@ Out of scope:
 - Central workflow pins. Dependabot already moves them.
 - Comparing file contents in the weekly check. With tags for template releases only, there is nothing left to filter.
 
-**Status (2026-12-13):** step 1 of the [build checklist](#build-checklist) is done, and steps 2 to 4 are built, except the CI run of the eval suite in step 4. Steps 5 to 7 are open.
+**Status (2026-12-13):** step 1 of the [build checklist](#build-checklist) is done, and so are steps 2 to 4. The eval suite ran in CI on `main` after the merge, not on the branch, and its scores are in [evals/README.md](../../evals/README.md#latest-runs-ci-3-runs-per-arm). Steps 5 to 7 are open.
 
 ## 1. When a template release is made
 
