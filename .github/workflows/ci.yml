@@ -87,6 +87,8 @@ jobs:
         run: ./scripts/test-github-settings.sh
       - name: The skill evals' catch-up, against recorded results
         run: python3 tests/eval-catch-up/test_catch_up.py
+      - name: The Claude review's diff parts and its check that all of them were read
+        run: python3 tests/claude-review/test_claude_review.py
       - name: Render every answer set and check the output
         run: ./scripts/test-template.sh
       - name: Skill scripts (shellcheck)
