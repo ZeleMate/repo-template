@@ -97,9 +97,10 @@ jobs:
         if: env.HAS_CLAUDE_TOKEN == 'true'
         shell: python3 -I {0}
         run: |
-          import os, re, secrets
+          import os, re
           from datetime import datetime, timezone
           from pathlib import Path
+          from secrets import token_hex  # by name: "secrets" and a dot would read as an Actions secret
 
           MAX_BYTES, MAX_LINES, MAX_CHARS = 20_000, 1_500, 1_800
 
@@ -128,7 +129,7 @@ jobs:
                   new_line += 1
           parts.append(part)
 
-          marker, total = secrets.token_hex(8), len(parts)
+          marker, total = token_hex(8), len(parts)
           for n, part in enumerate(parts, 1):
               text = "\n".join([f"=== BEGIN part {n} of {total} {marker} ===", *part,
                                 f"=== END part {n} of {total} {marker} ==="])
