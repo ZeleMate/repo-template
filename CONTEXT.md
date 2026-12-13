@@ -80,6 +80,10 @@ _Avoid_: desired state, hardened settings, baseline (that is a repo with no mana
 Where a generated repo's live GitHub state misses its settings or secret requirements: a setting that re-running bootstrap would overwrite, or a needed secret that isn't set.
 _Avoid_: misconfiguration, deviation
 
+**Rollout**:
+The last step of a template release: bringing every active repo to that release through an update PR that a person merges. One with an urgent security fix also covers the quiet repos it affects.
+_Avoid_: sync, mass update, fleet update
+
 **Template lag**:
 Where a generated repo's recorded template version is older than the newest template release. It says nothing about the repo's GitHub settings, nor about its central workflows, which move on their own.
 _Avoid_: drift (that is GitHub settings and secrets), outdated, stale
