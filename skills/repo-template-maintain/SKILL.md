@@ -1,11 +1,11 @@
 ---
 name: repo-template-maintain
-description: Maintain the repo-template Copier template itself — bump pinned GitHub Action SHAs, pre-commit hook revs, checksum-verified scanner binaries and tool versions; add or change template questions and files using its [[ ]] / [% %] delimiters; run scripts/test-template.sh across every language combination; and cut a semver tag so generated repos get the change via copier update. Use whenever someone works inside the template repo (copier.yml, template/, test-template.sh), wants to fork it as their own org's template, add a language/tool/workflow/question to it, do the quarterly pin refresh, fix a bug found in a generated repo at the source, or release a new template version.
+description: Maintain the repo-template Copier template itself — bump pinned GitHub Action SHAs, pre-commit hook revs, checksum-verified scanner binaries and tool versions; add or change template questions and files using its [[ ]] / [% %] delimiters; run scripts/test-template.sh across every language combination; cut a template release, and roll it out to the generated repos as update PRs. Use whenever someone works inside the template repo (copier.yml, template/, test-template.sh), wants to fork it as their own org's template, add a language/tool/workflow/question to it, do the quarterly pin refresh, fix a bug found in a generated repo at the source, release a new template version, or roll out the new template version (also to continue a rollout that was interrupted).
 ---
 
 # Maintain the template
 
-Generated repos only improve when the template does, and they only see a change once it's tagged. This skill keeps changes to the template safe: rendered correctly for every answer combination, pinned, tested, and released.
+Generated repos only improve when the template does, and they only see a change once it's tagged and rolled out. This skill keeps changes to the template safe: rendered correctly for every answer combination, pinned, tested, released, and brought to each active repo as a PR.
 
 Work in the template repo (the folder with `copier.yml`, `template/`, `scripts/test-template.sh`). If the user is working from this plugin's installed copy, that's read-only cache: have them clone the template repo (or their fork) and work there.
 
@@ -18,6 +18,8 @@ Work in the template repo (the folder with `copier.yml`, `template/`, `scripts/t
 - Conditional files and folders use the tag in the *name*: `[% if agentic %]evals[% endif %]`. An empty rendered name means the file is skipped.
 - `trim_blocks` and `lstrip_blocks` are on, so a `[% if %]` on its own line leaves no blank line. Use `[%+ ... %]` or `+%]` where you need to keep the whitespace (see `docs/SETUP.md.jinja`).
 - `template/docs/SETUP.md.jinja` is the manual checklist. A GitHub setting is one entry in `template/.github/settings-requirements.json.jinja` (its header lists the fields), plus its line in SETUP.md: `template/scripts/bootstrap-github.sh.jinja` reads the rendered JSON to apply it, and to check it with `--check`, which the `repo-github-setup` audit runs (ADR 0005). Don't write a setting into the bootstrap script or the audit. A secret is one entry in `includes/secrets.jinja` and nothing else; SETUP.md, secrets.md and `.github/secret-requirements.json`, which bootstrap reads, are rendered from it (ADR 0003). `scripts/test-github-settings.sh` runs bootstrap's apply, dry run and check against recorded GitHub API responses in `tests/github-settings/`; a new kind of entry or a new API answer needs a test there.
+
+- `template/scripts/template-update-check.sh` is the weekly check: `template-update.yml` only runs it. It copies tag messages into an issue in each repo that is behind, so it depends on their form ("Release" below). `scripts/test-template-update-check.sh` runs it offline, with a local template and the fake `gh` in `tests/template-update-check/`: a change to what it writes needs a test there.
 
 ## Changing things
 
@@ -58,11 +60,91 @@ If you added a question or a conditional file, make sure at least one row in the
 
 ## Release
 
-Generated repos track tags: `copier update` and the weekly "template update check" workflow both look for a newer tag.
+A tag means a template release: `copier update` and the weekly check in each generated repo both look for a newer tag.
 
-1. Commit with Conventional Commits (`feat:` new capability, `fix:` bug in generated output, `chore:` pins). A change that needs action in generated repos beyond `copier update` (a new secret, a renamed question) is breaking: `feat!:` and a note in the tag message.
-2. With the user's go-ahead, tag semver from the latest tag: `git tag -a vX.Y.Z -m "<summary>"` and push the tag. Bump the plugin's `.claude-plugin/plugin.json` version in the same release when skills changed.
-3. Tell the user that generated repos will see an "update available" issue within a week, and that the `repo-template-update` skill handles the update in each one.
+### When
+
+- **It needs something worth taking:** at least one change to what a generated repo does or is protected from. The user decides, when releasing. Comments, docs, lint fixes and pins that Dependabot already moves wait on `main` for the next release.
+- **At most one every two weeks,** counted from the newest tag. Two things skip the wait: an exploitable flaw in a copied file, and a template bug that breaks generated repos (it fails their checks, blocks their updates or breaks a script they run). A new feature or language doesn't.
+- **An early release takes everything** that is waiting on `main`, and the two weeks start again.
+- **A change to the plugin only gets no tag.** Bump `version` in `.claude-plugin/plugin.json` with it. The plugin's version and the template's are independent. Skills therefore reach users ahead of the template, so a skill change must work with the newest tagged template, not only with `main`.
+
+### How
+
+1. Commit with Conventional Commits (`feat:` new capability, `fix:` bug in generated output, `chore:` pins). A change that needs action in generated repos beyond `copier update` (a new secret, a renamed question) is breaking: `feat!:`, and it goes in the tag's action line. A major needs nothing else.
+2. Write the tag message in this form, because the weekly check copies it into issues in other repos:
+
+   ```text
+   v2.2.0: <summary>
+
+   Action needed: none
+
+   - <change> (ZeleMate/repo-template#151).
+   ```
+
+   - The action line is exactly one line and starts with `Action needed: `. It says what a generated repo needs beyond the update itself (a new secret, a re-lock), or `none`.
+   - Write PRs and issues in full, `ZeleMate/repo-template#151`. A bare `#151` would link to the generated repo's own issue.
+   - Put names that start with `@`, such as `` `@eslint/js` ``, in backticks, or the issue mentions a GitHub user.
+3. With the user's go-ahead, tag semver from the latest tag, `git tag -a vX.Y.Z -F <message file>`, and push the tag.
+4. Roll it out, as below. The weekly check only catches a rollout that was skipped.
+
+## Roll out a release
+
+The last step of a release: after one yes from the user, bring each active repo, one at a time, to an update PR that is ready to merge. A person merges. Run it from the template repo. Nothing is stored: read what is left from GitHub each time, so to continue an interrupted rollout, start it again.
+
+### 1. Find the repos
+
+```bash
+gh repo list <owner> --source --no-archived --limit 1000 --json nameWithOwner --jq '.[].nameWithOwner' | while read -r r; do
+  answers=$(gh api "repos/$r/contents/.copier-answers.yml" -H 'Accept: application/vnd.github.raw' 2>&1) ||
+    { case "$answers" in *"HTTP 404"*) ;; *) echo "$r can't be read: $answers" ;; esac; continue; }
+  grep -qE '^_src_path: .*[:/]<owner>/repo-template(\.git)?$' <<<"$answers" || continue
+  echo "$r $(sed -n 's/^_commit: //p' <<<"$answers") $(gh api "repos/$r/actions/workflows/template-update.yml" --jq .state 2>&1)"
+done
+```
+
+It prints each generated repo, its template version and the state of its weekly check, which says whether the repo is active:
+
+| State | Meaning |
+|---|---|
+| `active` | Active repo: in the rollout |
+| `disabled_manually` | Quiet repo: left out, unless the release fixes an exploitable flaw that affects it |
+| `disabled_inactivity` | GitHub switched the schedule off after 60 idle days, which doesn't mean quiet. In the rollout, and the plan offers to enable the check again |
+| anything else, or an error | Unknown: list it in the plan and ask the user |
+
+Leave out the repos that are already on the new release. A repo with an open PR to it was reached by an earlier run of this rollout: finish that PR if it needs it, and don't replace it.
+
+### 2. Show one plan and wait for a yes
+
+- **What is behind:** active repos with an overdue release (two weeks after the tag date of the oldest release the repo hasn't taken), and update PRs that haven't been merged.
+- **Each repo in the rollout:** its version now and after, active or quiet, and the action needed.
+- **The release notes** of every version in between.
+- **New template questions,** with a suggested answer for each repo, or "none".
+- **Open update PRs that will be replaced** (step 3).
+- **For a security fix:** which quiet repos have the flaw, and how you know. The user confirms the list.
+
+The yes covers a branch, ordinary pushes and a PR in each listed repo, plus the replaced PRs and re-enabled checks the plan names. It doesn't cover merging, GitHub settings, secrets, or a repo that isn't listed. The yes to push the tag was a separate one.
+
+### 3. Update each repo, one at a time
+
+Work in a fresh clone in a scratch folder, not in the user's own checkout. That session doesn't load the repo's Claude Code rules, so first read its `AGENTS.md` and its decision records, which say what the repo keeps out of the template on purpose. Then follow the `repo-template-update` skill, whose limits (never force-push, merge, or change secrets or rulesets) hold here too.
+
+- **You may** resolve conflicts, re-lock dependencies, run the local checks, wait for CI, and fix failures the update caused.
+- **You may not** fix what already fails on `main`, or accept a security risk, such as renewing an expired vulnerability ignore.
+- **An older update PR is still open:** replace it, so that each repo has at most one. Start the new branch from the old PR's last commit, which keeps its conflict decisions, merge `main` into it, and update to the new release. The new PR says what it supersedes. Then close the old one with a link to it.
+- **A quiet repo with the flaw** gets the full update, not a hand-patched fix, which would conflict with its next update. Leave its weekly check off.
+
+When an update gets stuck:
+
+| Cause | How to tell | What to do |
+|---|---|---|
+| A conflict you can't settle | The repo and the template contradict each other, and neither the repo's docs nor its decision records say which wins | Ask the user. Never push conflict markers. Go on with the other repos |
+| `main` was already red | The same check fails in `main`'s latest run, or on a clean checkout of `main` if that run is older than the cause, such as a new advisory | Open the PR, name the blocker in it, and leave the fix to the user. Go on with the other repos |
+| The template itself is wrong | The failure comes from a file as the template wrote it, so other repos would hit it too | Stop the whole rollout. Leave the PRs it opened open, each with a new first line that says not to merge it and why. The fix goes out as an early release, whose rollout replaces them |
+
+### 4. Report
+
+One line per repo: the PR, ready or blocked and by what, and what the user still has to do (merge, an action from the tag message, re-apply the GitHub settings). Name the repos you didn't reach.
 
 ## Forking for another org
 

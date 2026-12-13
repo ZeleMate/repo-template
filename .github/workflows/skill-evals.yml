@@ -7,7 +7,7 @@ name: Skill evals
 # - a suite, or all four, by hand, with and without the plugin. All four at 3 runs per arm cost about $5.
 # Costs are list-price estimates of Claude usage, drawn from the CLAUDE_CODE_OAUTH_TOKEN secret
 # (`claude setup-token`). Without the secret the evals job skips with a warning.
-# Scores are reported, not gated. repo-template-update's case is ci-only: its agent runs git, which
+# Scores are reported, not gated. repo-template-update's cases are ci-only: their agent runs git, which
 # works in this Linux sandbox but not in a macOS one (evals/README.md).
 # No job has both the Claude token and write access: evals runs agents, report writes issues.
 # A catch-up's report job can be run again. Its other jobs refuse: they would pay again for the same cases.

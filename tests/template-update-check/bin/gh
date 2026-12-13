@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# A stand-in for gh that keeps issues in files. Tests only (scripts/test-template-update-check.sh).
+#   GH_STATE=<dir>  issues.json is an array of GitHub API issues; comments-<number>.json holds an
+#                   issue's comments. Writes change them, as github-actions[bot].
+#   GH_LOG=<file>   every write is appended as one line: create, edit <number> or comment <number>.
+set -euo pipefail
+: "${GH_STATE:?set GH_STATE to a directory with issues.json}" "${GH_LOG:?set GH_LOG to a file}"
+issues="$GH_STATE/issues.json"
+die() { echo "fake gh: $*" >&2; exit 1; }
+save() { cat >"$1.tmp" && mv "$1.tmp" "$1"; }
+
+cmd=${1:-}; shift || true
+if [[ "$cmd" = api ]]; then
+  [[ "${1:-}" = --paginate && $# = 2 ]] || die "unsupported api call: $*"
+  case "$2" in
+    "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100") jq 'map(select(.state == "open"))' "$issues" ;;
+    "repos/$GITHUB_REPOSITORY/issues/"*"/comments?per_page=100")
+      n=${2#"repos/$GITHUB_REPOSITORY/issues/"}; n=${n%%/*}
+      if [[ -f "$GH_STATE/comments-$n.json" ]]; then cat "$GH_STATE/comments-$n.json"; else echo '[]'; fi ;;
+    *) die "unsupported endpoint: $2" ;;
+  esac
+  exit 0
+fi
+[[ "$cmd" = issue ]] || die "unsupported command: $cmd"
+
+sub=${1:-}; shift || true
+number="" title="" file="" repo=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -R) repo=$2; shift 2 ;;
+    --title) title=$2; shift 2 ;;
+    --body-file) file=$2; shift 2 ;;
+    -*) die "unsupported flag: $1" ;;
+    *) number=$1; shift ;;
+  esac
+done
+[[ "$repo" = "$GITHUB_REPOSITORY" && -f "$file" ]] || die "issue $sub needs -R $GITHUB_REPOSITORY and --body-file"
+case "$sub" in
+  create)
+    number=$(jq 'map(.number) + [0] | max + 1' "$issues")
+    jq --argjson n "$number" --arg t "$title" --rawfile b "$file" \
+      '. + [{number: $n, title: $t, body: $b, state: "open", user: {login: "github-actions[bot]"}}]' "$issues" | save "$issues"
+    echo create >>"$GH_LOG"
+    echo "https://github.com/$repo/issues/$number" ;;
+  edit)
+    jq --argjson n "$number" --rawfile b "$file" 'map(if .number == $n then .body = $b else . end)' "$issues" | save "$issues"
+    echo "edit $number" >>"$GH_LOG" ;;
+  comment)
+    comments="$GH_STATE/comments-$number.json"
+    [[ -f "$comments" ]] || echo '[]' >"$comments"
+    jq --rawfile b "$file" '. + [{body: $b, user: {login: "github-actions[bot]"}}]' "$comments" | save "$comments"
+    echo "comment $number" >>"$GH_LOG" ;;
+  *) die "unsupported command: issue $sub" ;;
+esac

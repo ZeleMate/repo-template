@@ -16,7 +16,7 @@ Out of scope:
 - Central workflow pins. Dependabot already moves them.
 - Comparing file contents in the weekly check. With tags for template releases only, there is nothing left to filter.
 
-**Status (2026-12-13):** not built.
+**Status (2026-12-13):** steps 2 to 4 of the [build checklist](#build-checklist) are built, except the CI run of the eval suite in step 4. Steps 5 to 7 are open.
 
 ## 1. When a template release is made
 
@@ -133,7 +133,7 @@ uv run --no-build --project .github/tools copier copy --trust --defaults --quiet
 uv run --no-build --project .github/tools copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <new-tag> --data-file .copier-answers.yml <src> <scratch>/new
 ```
 
-A file is on the list if `old` and `new` differ in it, and the repo's version before the update exists and isn't the same as in `old`. Read the whole diff of each one, not only the conflicts. On DeepSeek-demo-implementation's update from v1.1.3 to v2.1.2 this gives 10 files. The second render also takes the new answers with `-d`.
+A file is on the list if `old` and `new` differ in it, and the repo's version before the update exists and isn't the same as in `old`. Read the whole diff of each one, not only the conflicts. On DeepSeek-demo-implementation's update from v1.1.3 to v2.1.2 this gives 9 files. Both renders take the answers from before the update (`git show HEAD:.copier-answers.yml`), and the second also takes the new answers with `-d`.
 
 **Compare the permission rules, every time.** For each `deny`, `ask` and `allow` rule in `<scratch>/new/.claude/settings.json`, check that the repo's file has it in the same list. Each rule that is missing or in another list is either a choice the repo made earlier, or a mistake to fix. Name them in the PR.
 

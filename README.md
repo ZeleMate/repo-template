@@ -20,7 +20,7 @@ This repo is also a Claude Code plugin, `repo-standards`. Its skills run the who
 | `repo-github-setup` | Create the GitHub repo and apply settings (dry run first), walk the manual steps, and audit live settings for drift | "get it onto GitHub and finish setup" / "have this repo's settings drifted?" |
 | `repo-adopt` | Retrofit an existing repo: render the template beside it and merge file by file, keeping the project's code and CI jobs | "bring ./billing-service up to our template standard" |
 | `repo-template-update` | Pull a newer template version into a generated repo, resolve conflicts, open a PR | "there's a template update issue, handle it" |
-| `repo-template-maintain` | Work on the template itself: pin refresh, new questions or jobs, `test-template.sh`, tagging a release | "do the quarterly pin bump" |
+| `repo-template-maintain` | Work on the template itself: pin refresh, new questions or jobs, `test-template.sh`, tagging a release, and rolling it out to the generated repos as update PRs | "do the quarterly pin bump" / "roll out the new template version" |
 
 The skills live in `skills/` and their eval cases in `evals/<skill>/`; run one suite with `./scripts/run-evals.sh <skill>` (it grants the network and tools the cases need).
 
@@ -51,7 +51,9 @@ uv run --no-build --project .github/tools copier update --trust
 
 This runs the Copier version locked in the repo's `.github/tools/uv.lock`, which Dependabot keeps current.
 
-A weekly workflow in each generated repo opens an issue when a new template tag exists.
+A weekly workflow in each generated repo opens an issue when a new template tag exists. The issue has the release notes, what the repo needs beyond the update, and a due date: two weeks after the oldest release the repo hasn't taken. Once that date has passed, the workflow comments on the issue.
+
+To mark a repo quiet, so that it gets no more of these issues and rollouts leave it out, run `gh workflow disable template-update.yml` in it.
 
 ## Questions you'll be asked
 
@@ -112,8 +114,8 @@ A weekly workflow in each generated repo opens an issue when a new template tag 
 
 ## Maintaining the template
 
-- Tag releases (`v1.2.0`). `copier update` and the weekly check use tags.
+- **A tag (`v1.2.0`) means a template release:** `copier update` and the weekly check use tags. Release only when generated repos get something worth taking, and at most once every two weeks. Two things skip the wait: an exploitable flaw in a copied file, and a template bug that breaks generated repos. The last step of each release is the rollout, which brings each active repo to an update PR that a person merges. The `repo-template-maintain` skill has the rules, the form of the tag message and the rollout.
 - **Bump pinned versions deliberately.** Action SHAs, hook revs, the gitleaks/OSV-Scanner checksums and Semgrep live in the template files. Dependabot keeps them current in generated repos; update the template itself quarterly. Resolve an action's tag with `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`: for an annotated tag, the `git/refs/tags` lookup gives the tag object's SHA, which `uses:` can't run. `./scripts/check-action-pins.sh` (in CI) fails on a pin that isn't a commit, or whose `# vX.Y.Z` comment names another commit.
 - **Test changes:** `./scripts/test-template.sh` generates every language combination and runs `skills/repo-new/scripts/verify-generated.sh` (actionlint, zizmor, pre-commit, Semgrep, osv-scanner and the real toolchains) on each, the same checker the skills use on real repos. CI runs it on every PR and weekly.
 - **Central workflow pin:** CI and security jobs live in `ZeleMate/workflows`. Move the template's pin with `./scripts/bump-central-pin.sh vX.Y.Z`; `./scripts/check-central-pins.sh` fails if the calls don't all pin one SHA. Generated repos get minor and patch central releases from Dependabot, and majors from a template release.
-- **Keep the skills in step.** A new question goes in `skills/repo-new/references/choosing-answers.md` as well as here; a new secret is one entry in `includes/secrets.jinja`, which SETUP.md, secrets.md, the bootstrap script and the generated repo's `.github/secret-requirements.json` (read by the audit) are rendered from, and `test-template.sh` fails if a workflow reads a secret that isn't listed there (ADR 0003); a new GitHub setting is one entry in `template/.github/settings-requirements.json.jinja`, which the bootstrap script applies and checks (`--check`, which the audit runs), plus its line in `docs/SETUP.md.jinja`; `scripts/test-github-settings.sh` tests both against recorded API responses (ADR 0005). Bump `.claude-plugin/plugin.json`'s version when skills change.
+- **Keep the skills in step.** A new question goes in `skills/repo-new/references/choosing-answers.md` as well as here; a new secret is one entry in `includes/secrets.jinja`, which SETUP.md, secrets.md, the bootstrap script and the generated repo's `.github/secret-requirements.json` (read by the audit) are rendered from, and `test-template.sh` fails if a workflow reads a secret that isn't listed there (ADR 0003); a new GitHub setting is one entry in `template/.github/settings-requirements.json.jinja`, which the bootstrap script applies and checks (`--check`, which the audit runs), plus its line in `docs/SETUP.md.jinja`; `scripts/test-github-settings.sh` tests both against recorded API responses (ADR 0005). Bump `.claude-plugin/plugin.json`'s version when skills change. A change to the plugin only gets no tag, so a skill must work with the newest tagged template.
