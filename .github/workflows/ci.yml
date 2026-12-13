@@ -85,6 +85,8 @@ jobs:
         run: ./scripts/check-action-pins.sh
       - name: Bootstrap's apply, dry run and check against recorded GitHub API responses
         run: ./scripts/test-github-settings.sh
+      - name: The weekly template check, against a local template and a fake GitHub
+        run: ./scripts/test-template-update-check.sh
       - name: The skill evals' catch-up, against recorded results
         run: python3 tests/eval-catch-up/test_catch_up.py
       - name: The Claude review's diff parts and its check that all of them were read
@@ -92,4 +94,4 @@ jobs:
       - name: Render every answer set and check the output
         run: ./scripts/test-template.sh
       - name: Skill scripts (shellcheck)
-        run: shellcheck -S warning scripts/*.sh skills/*/scripts/*.sh tests/github-settings/bin/gh
+        run: shellcheck -S warning scripts/*.sh skills/*/scripts/*.sh tests/*/bin/gh

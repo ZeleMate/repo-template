@@ -7,11 +7,26 @@ description: Pull a newer version of the repo-template Copier template into a re
 
 Copier keeps the template version a repo was generated from in `.copier-answers.yml` (`_commit`) and where it came from (`_src_path`). `copier update` re-renders the old version and the new one with the same answers and applies the difference as a 3-way merge, so local edits survive and only real overlaps conflict.
 
+Three things hold in every step, also when you work in a clone whose Claude Code rules aren't loaded:
+
+- Never force-push, in any form (`--force`, `-f`, `--force-with-lease`, `+<ref>`). If the branch is behind, merge `main` into it and push normally.
+- Never merge the PR or turn on automerge. A person merges.
+- Never change secrets or rulesets.
+
+In a rollout (the `repo-template-maintain` skill), the user's yes to its plan is the go-ahead for the push and the PR.
+
 ## 1. Preconditions
 
 - `.copier-answers.yml` exists. If it doesn't, the repo was never generated from the template: use the `repo-adopt` skill instead.
 - Clean working tree, on a new branch: `git switch -c chore/template-<new-tag>`. Copier refuses to update a dirty tree, and the branch keeps the update reviewable.
 - `_src_path` resolves from this machine. If it's a local path that doesn't exist here, read the `repo-new` skill's `references/template-source.md` (in this plugin's `skills/` folder) and ask the user which remote to point it at.
+- Is the repo active again? A quiet repo has its weekly template check switched off by hand. Read the check's state:
+
+  ```bash
+  gh api 'repos/{owner}/{repo}/actions/workflows/template-update.yml' --jq .state
+  ```
+
+  On `disabled_manually`, ask whether the repo is active again, and only on a yes run `gh workflow enable template-update.yml`. In a rollout, don't ask: a security fix mustn't make a quiet repo active. `disabled_inactivity` is GitHub's doing, after 60 idle days, and doesn't mean quiet: offer to enable the check. If the state can't be read (no remote, no `gh` login), say so and go on.
 
 ## 2. See what's coming
 
@@ -21,7 +36,16 @@ src=$(grep '^_src_path:' .copier-answers.yml | awk '{print $2}' | sed 's|^gh:|ht
 git ls-remote --tags --refs "$src" | sed 's|.*refs/tags/||' | sort -V
 ```
 
-Pick the newest tag unless the user wants a specific one. To summarise the changes, clone the template shallowly into a scratch folder and look at `git log --oneline <current>..<new>` and `git diff <current> <new> -- copier.yml`. The `copier.yml` diff tells you about **new questions**: `copier update --defaults` would silently answer them with defaults, so read each new one's help text and ask the user, then pass the answers with `-d key=value`.
+Pick the newest tag unless the user wants a specific one. Then read the release notes, which are the tag messages, of every version after `$current` up to the new one, and what changed in the questions:
+
+```bash
+scratch=$(mktemp -d); echo "$scratch"   # steps 2 and 5 use this folder
+git clone --quiet --bare --filter=tree:0 "$src" "$scratch/template.git"
+git -C "$scratch/template.git" for-each-ref --sort=-v:refname --format='## %(contents:subject)%0a%0a%(contents:body)' refs/tags/<tag> [refs/tags/<tag> ...]
+git -C "$scratch/template.git" diff "$current" <new-tag> -- copier.yml
+```
+
+A release's `Action needed: ` line says what the repo needs beyond the update. Releases up to v2.1.2 don't have the line: read their notes for it. The `copier.yml` diff tells you about **new questions**: `copier update --defaults` would silently answer them with defaults, so read each new one's help text and ask the user, then pass the answers with `-d key=value`.
 
 ## 3. Update
 
@@ -72,7 +96,38 @@ For each conflict, understand both sides before choosing:
 
 Lockfiles: don't hand-merge them. Take one side and regenerate it with the language's `lock` command, run in its `dir`, both in `.github/language-profiles.json`.
 
-## 5. Verify and open a PR
+## 5. Read what both sides changed
+
+A merge can be clean and still wrong, and nothing marks those files. Before committing, render the old and the new version with the answers from before the update, and list every file that the template changed and the repo had changed too:
+
+```bash
+git show HEAD:.copier-answers.yml >"$scratch/answers.yml"
+src=$(grep '^_src_path:' .copier-answers.yml | awk '{print $2}')
+uv run --no-build --project .github/tools copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <old-tag> --data-file "$scratch/answers.yml" "$src" "$scratch/old"
+uv run --no-build --project .github/tools copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <new-tag> --data-file "$scratch/answers.yml" [-d new_key=value ...] "$src" "$scratch/new"
+(cd "$scratch/old" && find . -type f; cd "$scratch/new" && find . -type f) | sed 's|^\./||' | sort -u | while read -r f; do
+  cmp -s "$scratch/old/$f" "$scratch/new/$f" && continue                # the template didn't change it
+  git show "HEAD:$f" >"$scratch/repo-file" 2>/dev/null || continue      # the repo didn't have it
+  cmp -s "$scratch/old/$f" "$scratch/repo-file" || echo "$f"
+done
+```
+
+Give the second render the same `-d` answers as the update. Read the whole diff of each listed file (`git diff HEAD -- <file>`), not only where it conflicted, against what the template changed in it (`diff "$scratch/old/<file>" "$scratch/new/<file>"`).
+
+**Compare the permission rules, every time**, also when `.claude/settings.json` isn't on the list. This prints each template rule that the repo doesn't have in the same list:
+
+```bash
+jq -nr --slurpfile template "$scratch/new/.claude/settings.json" --slurpfile repo .claude/settings.json '
+  ($repo[0].permissions // {}) as $have
+  | ("deny", "ask", "allow") as $list | $template[0].permissions[$list] // [] | .[] as $rule
+  | select($have[$list] // [] | index($rule) | not)
+  | [("deny", "ask", "allow") | select($have[.] // [] | index($rule))] as $in
+  | "\($list): \($rule) is \(if $in == [] then "missing" else "under \($in | join(", "))" end)"'
+```
+
+Each line is either a choice the repo made earlier or a mistake to fix. It's a choice if the repo already had the rule that way before the update (`git show HEAD:.claude/settings.json`) or its docs or decision records say so. A rule that is new in this update can't be one: put it in the template's list. This happens without a conflict marker when a repo has turned the template's `ask` list into `allow`, because the template's new `ask` rule then lands under `allow`. Name every line in the PR and in your reply: the rules you moved, and the ones the repo keeps different on purpose.
+
+## 6. Verify and open a PR
 
 ```bash
 bash <plugin root>/skills/repo-new/scripts/verify-generated.sh .
@@ -80,8 +135,23 @@ bash <plugin root>/skills/repo-new/scripts/verify-generated.sh .
 
 The plugin root is two levels above this skill's base directory. Fix failures caused by the update. If the template itself is broken, report it upstream (the `repo-template-maintain` skill covers fixing it) rather than patching around it here, or the next update conflicts again.
 
-Commit as `chore: update repo template to <new-tag>`. With the user's go-ahead, push and open a PR whose body has the template changelog summary, any new answers given, and how each conflict was resolved. If a "Repo template update available" issue is open, reference it with `Closes #<n>`.
+Commit as `chore: update repo template to <new-tag>`. With the user's go-ahead, push and open a PR. Its body has:
+
+- the release notes of every version in between, and each action needed: done, or left for the maintainer
+- new answers given, and how each conflict was resolved
+- what step 5 found, including the permission rules the repo keeps different on purpose
+- what blocks the merge, if anything
+- whether the GitHub settings may need re-applying after the merge: they may if the update changed `docs/SETUP.md`, `.github/settings-requirements.json` or `scripts/bootstrap-github.sh` (the `repo-github-setup` skill's audit shows it). Say it in your reply too
+- `Closes #<n>` for an open "Repo template update available" issue, and the PR it supersedes, if there is one
 
 If the repo restricts GitHub Actions to an allowlist (`gh api repos/<owner>/<repo>/actions/permissions` shows `allowed_actions: selected`), it must allow `ZeleMate/*`, `astral-sh/setup-uv@*` and `dependabot/fetch-metadata@*`, or `ci.yml` and `dependabot-automerge.yml` fail at startup with no logs. Changing the list is a repo setting: ask first. The `repo-github-setup` audit checks it.
 
-If the update changed `docs/SETUP.md` or `scripts/bootstrap-github.sh`, mention that the GitHub settings may need re-applying after merge (the `repo-github-setup` skill's audit shows it).
+## 7. Wait for CI
+
+Local checks don't replace CI: `verify-generated.sh` skips tools that aren't installed. Wait for every check to finish, for example with `gh pr checks <pr> --watch` in the background (right after the push it can say that no checks are reported: start it again).
+
+- Fix what the update caused, and push again.
+- A check that also fails in `main`'s latest run, or on a clean checkout of `main` if that run is older than the cause (such as a new advisory), isn't the update's fault. Name it in the PR as what blocks the merge, and leave the fix to the maintainer. Don't accept a security risk to get past it, such as renewing an expired vulnerability ignore.
+- Read the Claude review's comment too, if the repo has that review. Fix what the update got wrong, and list the rest in the PR: the review is advisory.
+
+The PR is ready to merge when `ci-ok` is green, it has no conflict with `main`, and step 5 is done. Otherwise its body says what blocks it.

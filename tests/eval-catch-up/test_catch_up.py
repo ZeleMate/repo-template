@@ -34,8 +34,9 @@ ADOPT = "repo-adopt/adopt-poetry-library"
 AUDIT = "repo-github-setup/audit-finds-drift"
 SETUP = "repo-github-setup/setup-stops-for-confirmation"
 NEW = "repo-new/scaffold-private-python-agent"
+RULE = "repo-template-update/permission-rule-misplaced"
 UPDATE = "repo-template-update/update-keeps-local-edits"
-ALL = {ADOPT, AUDIT, SETUP, NEW, UPDATE}
+ALL = {ADOPT, AUDIT, SETUP, NEW, RULE, UPDATE}
 ENV = {"GITHUB_REPOSITORY": "example/demo", "GITHUB_REPOSITORY_OWNER": "example",
        "GITHUB_SERVER_URL": "https://github.com", "GITHUB_RUN_ID": "77"}
 
@@ -175,12 +176,12 @@ class TriggerTable(unittest.TestCase):
 
     def test_skill_and_suite_rows(self):
         for suite, cases in {"repo-adopt": [ADOPT], "repo-github-setup": [AUDIT, SETUP], "repo-new": [NEW],
-                             "repo-template-update": [UPDATE]}.items():
+                             "repo-template-update": [RULE, UPDATE]}.items():
             self.assert_due(f"skills/{suite}/SKILL.md", *cases)
             self.assert_due(f"evals/{suite}/some-case/graders/01-x.md", *cases)
 
     def test_files_that_match_two_rows(self):
-        self.assert_due("skills/repo-new/scripts/verify-generated.sh", NEW, ADOPT, UPDATE)
+        self.assert_due("skills/repo-new/scripts/verify-generated.sh", NEW, ADOPT, RULE, UPDATE)
         self.assert_due("skills/repo-new/references/answers.md", NEW, ADOPT)
 
     def test_template_and_recordings_make_one_case_due(self):
@@ -240,7 +241,7 @@ class Due(PlanCase):
         self.all_passed()
         self.commit(ago(days=4), "skills/repo-template-update/SKILL.md")
         self.commit(ago(days=2), "skills/repo-adopt/SKILL.md")
-        self.assertEqual([d["case"] for d in self.plan()["due"]], [UPDATE, ADOPT])
+        self.assertEqual([d["case"] for d in self.plan()["due"]], [RULE, UPDATE, ADOPT])
 
     def test_a_rename_out_of_a_skill_counts(self):
         self.commit(ago(days=20), "skills/repo-adopt/notes.md")
@@ -316,6 +317,7 @@ class Complete(PlanCase):
         self.all_passed()
         self.commit(ago(days=8), "skills/repo-template-update/SKILL.md")
         head = self.git("rev-parse", "HEAD")
+        self.add_run({f"{RULE}/first": result(RULE)}, commit=head, started=ago(days=2))  # the suite's other case
         skipped = result(UPDATE)
         skipped["cases"][0]["arms"]["with"][0]["skippedPaidGraders"] = True
         api_error = with_error(result(UPDATE), "exit 1: API Error: 529 Overloaded")

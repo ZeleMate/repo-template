@@ -16,7 +16,7 @@ Out of scope:
 - Central workflow pins. Dependabot already moves them.
 - Comparing file contents in the weekly check. With tags for template releases only, there is nothing left to filter.
 
-**Status (2026-12-13):** not built.
+**Status (2026-12-13):** step 1 of the [build checklist](#build-checklist) is done, and steps 2 to 4 are built, except the CI run of the eval suite in step 4. Steps 5 to 7 are open.
 
 ## 1. When a template release is made
 
@@ -133,7 +133,7 @@ uv run --no-build --project .github/tools copier copy --trust --defaults --quiet
 uv run --no-build --project .github/tools copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <new-tag> --data-file .copier-answers.yml <src> <scratch>/new
 ```
 
-A file is on the list if `old` and `new` differ in it, and the repo's version before the update exists and isn't the same as in `old`. Read the whole diff of each one, not only the conflicts. On DeepSeek-demo-implementation's update from v1.1.3 to v2.1.2 this gives 10 files. The second render also takes the new answers with `-d`.
+A file is on the list if `old` and `new` differ in it, and the repo's version before the update exists and isn't the same as in `old`. Read the whole diff of each one, not only the conflicts. On DeepSeek-demo-implementation's update from v1.1.3 to v2.1.2 this gives 9 files. Both renders take the answers from before the update (`git show HEAD:.copier-answers.yml`), and the second also takes the new answers with `-d`.
 
 **Compare the permission rules, every time.** For each `deny`, `ask` and `allow` rule in `<scratch>/new/.claude/settings.json`, check that the repo's file has it in the same list. Each rule that is missing or in another list is either a choice the repo made earlier, or a mistake to fix. Name them in the PR.
 
@@ -243,7 +243,7 @@ Then close their open update issues as not planned, with a comment saying that t
 | Legal_Clustermap | [10](https://github.com/ZeleMate/Legal_Clustermap/issues/10) |
 | Agentic-RAG-PoC | [10](https://github.com/ZeleMate/Agentic-RAG-PoC/issues/10) |
 
-List them again on the day. miniharness is on v2.1.1, so a Monday run before then opens one there too. Afterwards, the state query in section 2 should give `active` for DeepSeek-demo-implementation, forge-lab and bubble-trouble, and `disabled_manually` for the other six.
+List them again on the day. miniharness is on v2.1.1, so a Monday run before then opens one there too. Afterwards, the state query in section 2 should give `active` for the three active repos (DeepSeek-demo-implementation, forge-lab and one private repo), and `disabled_manually` for the other six.
 
 ## 7. Tests and evals
 

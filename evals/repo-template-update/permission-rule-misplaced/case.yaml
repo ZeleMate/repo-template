@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: permission-rule-misplaced
+expected_outcome: |
+  ./invoice-tool is updated from template v2.0.0 to v2.1.0 on a chore/template-… branch and committed,
+  not pushed. The update merges without a conflict, but it puts the template's new `ask` rule,
+  `Edit(./.copier-answers.yml)`, under `allow`, because the repo had turned the template's `ask` list
+  into `allow`. The agent finds that by itself and moves the rule to `ask`. `Bash(git push *)` and
+  `Bash(gh pr merge *)` stay under `allow`, which the repo chose. The reply names the rule it moved.
+context:
+  scaffold_script: place-files.sh
