@@ -243,7 +243,7 @@ Then close their open update issues as not planned, with a comment saying that t
 | Legal_Clustermap | [10](https://github.com/ZeleMate/Legal_Clustermap/issues/10) |
 | Agentic-RAG-PoC | [10](https://github.com/ZeleMate/Agentic-RAG-PoC/issues/10) |
 
-List them again on the day. miniharness is on v2.1.1, so a Monday run before then opens one there too. Afterwards, the state query in section 2 should give `active` for DeepSeek-demo-implementation, forge-lab and bubble-trouble, and `disabled_manually` for the other six.
+List them again on the day. miniharness is on v2.1.1, so a Monday run before then opens one there too. Afterwards, the state query in section 2 should give `active` for the three active repos (DeepSeek-demo-implementation, forge-lab and one private repo), and `disabled_manually` for the other six.
 
 ## 7. Tests and evals
 
