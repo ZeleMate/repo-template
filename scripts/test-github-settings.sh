@@ -109,7 +109,7 @@ t_drift() {
     && has 'DRIFT rules lacks {"type":"required_status_checks"' \
     && has 'DRIFT missing: no item matching {"name":"main"} in repos/example/demo-app/environments/release/deployment-branch-policies' \
     && has 'DRIFT patterns_allowed lacks ZeleMate/*' \
-    && has "DRIFT RELEASE_PLEASE_TOKEN is not set (not needed while release.yml is disabled): release.yml fails on every push to main"
+    && has "DRIFT RELEASE_PLEASE_TOKEN is not set: release.yml fails on every push to main until it is set (see docs/SETUP.md) or the workflow is disabled (gh workflow disable release.yml)"
 }
 check "each kind of drift is reported once, and nothing else is" t_drift
 
