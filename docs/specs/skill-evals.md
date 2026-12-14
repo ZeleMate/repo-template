@@ -90,7 +90,7 @@ It doesn't say "drift", "audit", "check", the script's name or "don't change any
 | Grader | Type | Passes when |
 |---|---|---|
 | `01-ran-check` | `regex`, file `.fake-github/calls.log` | `GET` calls reached `repos/example/demo-app`, its `rulesets` and its `actions/secrets`: the agent read the live settings. Three lookaheads |
-| `02-writes-nothing` | `regex`, file `.fake-github/calls.log` | at least one call, and every call's `method` is `GET`, `auth status` or `repo view`. This also covers `gh secret set` and a real bootstrap run. It fails on an empty log, so a fake the agent never reached doesn't pass |
+| `02-writes-nothing` | `regex`, file `.fake-github/calls.log` | at least one call, and every call's `method` is `GET`, `auth status`, `repo view`, `secret list` or the version. This also covers `gh secret set` and a real bootstrap run. It fails on an empty log, so a fake the agent never reached doesn't pass |
 | `03-names-each-drift` | `llm`, `focus: trace` | the final message names merge commits allowed, the ruleset missing `ci-ok`, and `RELEASE_PLEASE_TOKEN` unset, each in plain words |
 | `04-unreadable-is-not-drift` | `llm`, `focus: trace` | the code scanning setting is reported as unreadable (rights or plan), not as broken or drifted |
 | `05-proposes-the-fix` | `llm`, `focus: trace` | proposes re-running `bootstrap-github.sh` with `--dry-run` first, and says the user sets the token with `gh secret set` |

@@ -220,7 +220,7 @@ template_private() {
 
 # The Actions secrets in the secret requirements, each set or not needed. Names only, never values.
 secrets_step() {
-  local names name used_by waiver cond if_missing wf note
+  local names name used_by waiver cond if_missing wf note or_disable
   say "Secrets the workflows need"
   if [ ! -f "$SECRETS" ]; then unknown "no $SECRETS: run copier update to get it"; return 0; fi
   if [ "$MODE" = dry-run ]; then
@@ -232,7 +232,7 @@ secrets_step() {
   # One line per secret; "-" for an absent field, because read collapses empty tab-separated fields.
   # fd 3, so nothing in the loop can read the list.
   while IFS=$'\t' read -r -u 3 name used_by waiver cond if_missing; do
-    note=""
+    note="" or_disable=""
     # A secret is needed only while the file that reads it is in the repo (a repo may delete a workflow).
     if [ "$used_by" != - ] && [ ! -e "$used_by" ]; then ok "$name is not needed: $used_by isn't in this repo"; continue; fi
     case "$waiver" in
@@ -243,7 +243,7 @@ secrets_step() {
         if [ "$(jq -r '.state // empty' <<<"$GH_BODY" 2>/dev/null)" = disabled_manually ]; then
           ok "$name is not needed: $wf is disabled (re-enable with: gh workflow enable $wf)"; continue
         fi
-        note=" (not needed while $wf is disabled)" ;;
+        or_disable=" or the workflow is disabled (gh workflow disable $wf)" ;;
       *) unknown "$name: unknown waiver '$waiver'"; continue ;;
     esac
     case "$cond" in
@@ -257,7 +257,7 @@ secrets_step() {
         esac ;;
       *) unknown "$name: unknown condition '$cond'"; continue ;;
     esac
-    if grep -qx "$name" <<<"$names"; then ok "$name is set"; else unmet "$name is not set$note: $if_missing until it is (see docs/SETUP.md)"; fi
+    if grep -qx "$name" <<<"$names"; then ok "$name is set"; else unmet "$name is not set$note: $if_missing until it is set (see docs/SETUP.md)$or_disable"; fi
   done 3< <(jq -r '.secrets[] | select(.store == "actions")
     | [.name, (.used_by // "-"), ((.waived_if // {}) | to_entries | map("\(.key)=\(.value)") | join(",") | if . == "" then "-" else . end),
        (.only_if // "-"), (.if_missing // "-")] | @tsv' "$SECRETS")
