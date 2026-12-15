@@ -288,10 +288,10 @@ _Settled in this spec._
 |---|---|---|
 | A check disabled by hand stays off after a merged PR changes `template-update.yml` | the first update of a quiet repo | The skill disables it again after the merge |
 | ~~The overdue comment notifies the maintainer. It should, because they watch the repo~~ | **Checked 2026-12-15: false.** The maintainer doesn't watch forge-lab, and the test issue and its overdue comment reached no notification. The check now assigns the issue to the owner. A second live run did, and the assignment reached the maintainer's notifications (reason `assign`) | Done: the check assigns the owner |
-| `gh issue edit` by `GITHUB_TOKEN` can rewrite the body with `issues: write` only | **Checked 2026-12-15: true.** It rewrote forge-lab#172, which the old check had opened | — |
+| `gh issue edit` by `GITHUB_TOKEN` can rewrite the body with `issues: write` only | **Checked 2026-12-15: true.** It rewrote [forge-lab#172](https://github.com/ZeleMate/forge-lab/issues/172), which the old check had opened | — |
 | A rollout of three repos fits in one session | **Checked 2026-12-15: true**, with the release and the live check in the same session | — |
 
-The live check ran before forge-lab's update was merged, from branches cut from the update PR's branch, since `workflow_dispatch` runs the branch's own copy of the workflow and the script. It set `_commit` to v1.3.0, not v2.1.0, so the date (2026-12-12, after v1.3.1) had passed and the comment path ran too. The first run opened the issue and commented; the second changed nothing. forge-lab#172, the real update issue, was closed during the runs and reopened after, and the test issues (forge-lab#174 and #175) were closed as not planned.
+The live check ran before forge-lab's update was merged, from branches cut from the update PR's branch, since `workflow_dispatch` runs the branch's own copy of the workflow and the script. It set `_commit` to v1.3.0, not v2.1.0, so the date (2026-12-12, after v1.3.1) had passed and the comment path ran too. The first run opened the issue and commented; the second changed nothing. [forge-lab#172](https://github.com/ZeleMate/forge-lab/issues/172), the real update issue, was closed during the runs and reopened after, and the test issues ([forge-lab#174](https://github.com/ZeleMate/forge-lab/issues/174) and [forge-lab#175](https://github.com/ZeleMate/forge-lab/issues/175)) were closed as not planned.
 
 ## Build checklist
 
