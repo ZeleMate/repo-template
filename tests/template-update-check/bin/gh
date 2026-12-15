@@ -2,7 +2,9 @@
 # A stand-in for gh that keeps issues in files. Tests only (scripts/test-template-update-check.sh).
 #   GH_STATE=<dir>  issues.json is an array of GitHub API issues; comments-<number>.json holds an
 #                   issue's comments. Writes change them, as github-actions[bot].
-#   GH_LOG=<file>   every write is appended as one line: create, edit <number> or comment <number>.
+#   GH_LOG=<file>   every write is appended as one line: create, edit <number>, assign <number> or
+#                   comment <number>.
+#   GH_OWNER_TYPE   the repo owner's type, User (the default) or Organization.
 set -euo pipefail
 : "${GH_STATE:?set GH_STATE to a directory with issues.json}" "${GH_LOG:?set GH_LOG to a file}"
 issues="$GH_STATE/issues.json"
@@ -10,6 +12,10 @@ die() { echo "fake gh: $*" >&2; exit 1; }
 save() { cat >"$1.tmp" && mv "$1.tmp" "$1"; }
 
 cmd=${1:-}; shift || true
+if [[ "$cmd" = api && $# = 1 && "$1" = "repos/$GITHUB_REPOSITORY" ]]; then
+  jq -n --arg type "${GH_OWNER_TYPE:-User}" '{owner: {type: $type}}'
+  exit 0
+fi
 if [[ "$cmd" = api ]]; then
   [[ "${1:-}" = --paginate && $# = 2 ]] || die "unsupported api call: $*"
   case "$2" in
@@ -24,22 +30,32 @@ fi
 [[ "$cmd" = issue ]] || die "unsupported command: $cmd"
 
 sub=${1:-}; shift || true
-number="" title="" file="" repo=""
+number="" title="" file="" repo="" assignee=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -R) repo=$2; shift 2 ;;
     --title) title=$2; shift 2 ;;
     --body-file) file=$2; shift 2 ;;
+    --assignee | --add-assignee) assignee=$2; shift 2 ;;
     -*) die "unsupported flag: $1" ;;
     *) number=$1; shift ;;
   esac
 done
-[[ "$repo" = "$GITHUB_REPOSITORY" && -f "$file" ]] || die "issue $sub needs -R $GITHUB_REPOSITORY and --body-file"
+[[ "$repo" = "$GITHUB_REPOSITORY" ]] || die "issue $sub needs -R $GITHUB_REPOSITORY"
+if [[ "$sub" = edit && -n "$assignee" && -z "$file" ]]; then
+  jq --argjson n "$number" --arg a "$assignee" \
+    'map(if .number == $n then .assignees = ((.assignees // []) + [{login: $a}] | unique) else . end)' "$issues" | save "$issues"
+  echo "assign $number" >>"$GH_LOG"
+  exit 0
+fi
+[[ -f "$file" && -z "$assignee" || "$sub" = create ]] || die "issue $sub needs --body-file, and no assignee"
+[[ -f "$file" ]] || die "issue $sub needs --body-file"
 case "$sub" in
   create)
     number=$(jq 'map(.number) + [0] | max + 1' "$issues")
-    jq --argjson n "$number" --arg t "$title" --rawfile b "$file" \
-      '. + [{number: $n, title: $t, body: $b, state: "open", user: {login: "github-actions[bot]"}}]' "$issues" | save "$issues"
+    jq --argjson n "$number" --arg t "$title" --rawfile b "$file" --arg a "$assignee" \
+      '. + [{number: $n, title: $t, body: $b, state: "open", user: {login: "github-actions[bot]"},
+             assignees: (if $a == "" then [] else [{login: $a}] end)}]' "$issues" | save "$issues"
     echo create >>"$GH_LOG"
     echo "https://github.com/$repo/issues/$number" ;;
   edit)

@@ -96,8 +96,9 @@ t_one() {
   has "$(issue 1)" "**Action needed beyond the update:** none"
   hasnt "$(issue 1)" "## v2.2.0"
   jq -e --arg t "$TITLE" '.[0].title == $t' "$GH_STATE/issues.json"
+  jq -e '.[0].assignees == [{login: "example"}]' "$GH_STATE/issues.json"
 }
-check "one release behind" t_one
+check "one release behind: the issue is assigned to the owner" t_one
 
 t_several() { # the whole body, as the spec shows it. The first tag's date is the 9th only in UTC.
   release v2.3.0 2027-01-08T22:00:00-05:00 "$V230"
@@ -226,6 +227,30 @@ t_first_run_late() {
   writes_are "create,comment 1"
 }
 check "a first run after the date opens the issue and comments" t_first_run_late
+
+t_assign_old() { # an issue from before the check assigned anyone
+  release v2.3.0 2027-01-09T10:00:00Z "$V230"
+  add_issue 1 "$BOT" "the old check's text"
+  ran 2027-01-11
+  writes_are "edit 1"
+  ran 2027-01-25
+  writes_are "assign 1,comment 1"
+  jq -e '.[0].assignees == [{login: "example"}]' "$GH_STATE/issues.json"
+  ran 2027-02-01
+  writes_are ""
+}
+check "overdue on an unassigned issue: the owner is assigned, then the comment" t_assign_old
+
+t_org() {
+  export GH_OWNER_TYPE=Organization
+  release v2.3.0 2027-01-09T10:00:00Z "$V230"
+  ran 2027-01-11
+  writes_are create
+  jq -e '.[0].assignees == []' "$GH_STATE/issues.json"
+  ran 2027-01-25
+  writes_are "comment 1"
+}
+check "an organization's repo: no assignee, and the comment still comes" t_org
 
 t_stranger() {
   release v2.3.0 2027-01-09T10:00:00Z "$V230"

@@ -16,7 +16,7 @@ Out of scope:
 - Central workflow pins. Dependabot already moves them.
 - Comparing file contents in the weekly check. With tags for template releases only, there is nothing left to filter.
 
-**Status (2026-12-13):** step 1 of the [build checklist](#build-checklist) is done, and so are steps 2 to 4. The eval suite ran in CI on `main` after the merge, not on the branch, and its scores are in [evals/README.md](../../evals/README.md#latest-runs-ci-3-runs-per-arm). Steps 5 to 7 are open.
+**Status (2026-12-15):** built. Every step of the [build checklist](#build-checklist) is done. The eval suite ran in CI on `main` after the merge, not on the branch, and its scores are in [evals/README.md](../../evals/README.md#latest-runs-ci-3-runs-per-arm). v2.2.0 came out on 2026-12-15, ahead of the two-week rule by the maintainer's choice, and its rollout opened an update PR in each of the three active repos. The live check found that the overdue comment alone notified nobody, so the issue is now assigned to the owner ([Not verified](#not-verified) has the results).
 
 ## 1. When a template release is made
 
@@ -186,7 +186,8 @@ To update, use the `repo-template-update` skill, or run
 ### While it's open
 
 - **Another release comes out:** the check rewrites the issue body. It changes nothing if the text is already right.
-- **The date has passed:** the check adds one comment, which sends a notification: "The update to v2.3.0 was due on 2027-01-23." A hidden marker in the comment names the release that is overdue, so later runs don't repeat it. The check runs on Mondays, so the comment comes up to a week after the date.
+- **The date has passed:** the check adds one comment: "The update to v2.3.0 was due on 2027-01-23." A hidden marker in the comment names the release that is overdue, so later runs don't repeat it. The check runs on Mondays, so the comment comes up to a week after the date.
+- **Who hears of it:** the check assigns the issue to the repository owner when it opens it, and assigns an older open issue before its first overdue comment. The comment then notifies them even if they don't watch the repo. An organization can't be assigned, so in an org's repo the issue stays unassigned. _Changed after the live check:_ the comment alone notified nobody (see [Not verified](#not-verified)).
 - _Settled in this spec:_ the issue is found by its exact title among open issues that `github-actions` or the repository owner opened, and the marker counts only in comments by `github-actions`. Otherwise, in a public repo, a stranger could silence the check. The [skill eval catch-up](skill-eval-cadence.md#5-where-results-show-up) uses the same rule for its issues.
 
 ### Where the code goes
@@ -257,6 +258,7 @@ List them again on the day. miniharness is on v2.1.1, so a Monday run before the
 - **A signed tag:** no signature in the body. The test signs with a throwaway SSH key.
 - **An open issue:** unchanged text writes nothing, and another release rewrites the body without moving the date.
 - **The date:** no comment on the day itself, one the day after, none on the next run, and a new one if a later release becomes the oldest one not taken.
+- **The assignee:** a new issue is assigned to the owner; an older unassigned one is assigned before its overdue comment; in an organization's repo nobody is assigned and the comment still comes.
 - **A stranger's** issue with the same title, or their comment with the marker: ignored.
 - **Copier fails:** the run fails with the token message.
 - **Tag text with** backticks, quotes and `$(…)`: it arrives unchanged.
@@ -285,9 +287,11 @@ _Settled in this spec._
 | Fact | Check at | If not |
 |---|---|---|
 | A check disabled by hand stays off after a merged PR changes `template-update.yml` | the first update of a quiet repo | The skill disables it again after the merge |
-| The overdue comment notifies the maintainer. It should, because they watch the repo | build step 6 | Assign the issue to the repository owner, as the skill eval catch-up does |
-| `gh issue edit` by `GITHUB_TOKEN` can rewrite the body with `issues: write` only | build step 6 | Use `gh api -X PATCH` on the issue |
-| A rollout of three repos fits in one session | the first rollout | Nothing: start it again, and it continues with what is left |
+| ~~The overdue comment notifies the maintainer. It should, because they watch the repo~~ | **Checked 2026-12-15: false.** The maintainer doesn't watch forge-lab, and the test issue and its overdue comment reached no notification. The check now assigns the issue to the owner. A second live run did, and the assignment reached the maintainer's notifications (reason `assign`) | Done: the check assigns the owner |
+| `gh issue edit` by `GITHUB_TOKEN` can rewrite the body with `issues: write` only | **Checked 2026-12-15: true.** It rewrote [forge-lab#172](https://github.com/ZeleMate/forge-lab/issues/172), which the old check had opened | — |
+| A rollout of three repos fits in one session | **Checked 2026-12-15: true**, with the release and the live check in the same session | — |
+
+The live check ran before forge-lab's update was merged, from branches cut from the update PR's branch, since `workflow_dispatch` runs the branch's own copy of the workflow and the script. It set `_commit` to v1.3.0, not v2.1.0, so the date (2026-12-12, after v1.3.1) had passed and the comment path ran too. The first run opened the issue and commented; the second changed nothing. [forge-lab#172](https://github.com/ZeleMate/forge-lab/issues/172), the real update issue, was closed during the runs and reopened after, and the test issues ([forge-lab#174](https://github.com/ZeleMate/forge-lab/issues/174) and [forge-lab#175](https://github.com/ZeleMate/forge-lab/issues/175)) were closed as not planned.
 
 ## Build checklist
 
