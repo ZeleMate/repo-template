@@ -6,8 +6,9 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report se
 
 ## Before you start
 
+- **Questions about using the template:** open an issue with the Question form.
 - **Bugs and small fixes:** open a PR, or an issue first if you're not sure it's a bug.
-- **New questions, languages, tools or workflows:** open an issue first. Each one is a default for every generated repo, and most come with an ADR in `docs/adr/`.
+- **New Copier questions, languages, tools or workflows:** open an issue first. Each one is a default for every generated repo, and most come with an ADR in `docs/adr/`.
 - The terms used in issues, docs and code are defined in [CONTEXT.md](CONTEXT.md). [REVIEW.md](REVIEW.md) is the rubric every PR is reviewed against.
 
 ## Set up

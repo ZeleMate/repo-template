@@ -1,0 +1,29 @@
+name: Question
+description: How to use the template, a generated repo or a skill
+labels: [question, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Check the [README](https://github.com/ZeleMate/repo-template#readme), your generated repo's
+        docs/SETUP.md and the [ADRs](https://github.com/ZeleMate/repo-template/tree/main/docs/adr) first.
+        Report security issues privately, through the link on the previous page.
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you want to know?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: What have you tried?
+      description: Commands you ran, docs you read, and what happened.
+  - type: textarea
+    id: answers
+    attributes:
+      label: Answers
+      description: >-
+        If it's about a generated repo, the relevant lines of its .copier-answers.yml (at least _commit,
+        languages, visibility). Leave out anything private.
+      render: yaml
