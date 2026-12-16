@@ -1,7 +1,7 @@
 # repo-template
 
 [![CI](https://github.com/ZeleMate/repo-template/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ZeleMate/repo-template/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/tag/ZeleMate/repo-template?sort=semver&label=release)](https://github.com/ZeleMate/repo-template/tags)
+[![Latest release](https://img.shields.io/github/v/release/ZeleMate/repo-template?sort=semver)](https://github.com/ZeleMate/repo-template/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A [Copier](https://copier.readthedocs.io/) template that gives every new repo the same production baseline: CI, security scanning, dependency hygiene, releases, AI review, coding-agent config, and the docs a production codebase needs. It covers Python, TypeScript, Rust and Go, alone or together, and keeps the repos it made current through `copier update`.
@@ -144,7 +144,7 @@ Generated repos record their template source in `.copier-answers.yml` (`_src_pat
 
 ## Versioning and support
 
-- **Template releases are semver tags** (`v2.2.0`). A major means a generated repo needs something beyond `copier update` (a new secret, a renamed question); each tag's message has an `Action needed:` line that says what. The tag messages are the changelog: `git tag -l 'v*' -n99`, or the issue the weekly check opens in each repo that is behind.
+- **Template releases are semver tags** (`v2.2.0`). A major means a generated repo needs something beyond `copier update` (a new secret, a renamed question); each tag's message has an `Action needed:` line that says what. The [releases page](https://github.com/ZeleMate/repo-template/releases) is the changelog, written from the tag messages; the weekly check also copies them into an issue in each repo that is behind.
 - **Releases come at most every two weeks**, except for an exploitable flaw in a generated file or a bug that breaks generated repos.
 - **Only the newest release is supported.** Fixes are not backported; take them with `copier update`.
 - **The plugin is versioned on its own** in `.claude-plugin/plugin.json`, and its skills work with the newest tagged template.
