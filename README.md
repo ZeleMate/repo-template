@@ -109,7 +109,7 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | Rust | pinned `rust-toolchain.toml`, clippy `-D warnings`, nextest, cargo-deny, proptest, `unsafe` forbidden | — |
 | Go | every minor from `go.mod`'s floor to the newest, golangci-lint v2 (standard + gosec, errorlint), `go test -race`, native fuzz tests, govulncheck | GoReleaser (single-language repos only) |
 | Coverage | 80% overall (Badge silver), **90% on changed lines** in PRs (diff-cover) | Codecov |
-| Docs | MADR ADRs (incl. the solo-review exception), threat model, SECURITY.md (OpenSSF template), dependency and secrets policy, SLOs, runbooks | — |
+| Docs | MADR ADRs (incl. the solo-review exception), threat model, SECURITY.md (OpenSSF template), Code of Conduct (open licences), dependency and secrets policy, SLOs, runbooks | — |
 
 ### Why some tools are opt-in rather than default
 

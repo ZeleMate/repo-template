@@ -157,6 +157,20 @@ for s in "${SETS[@]}"; do
   check "$s: baseline leaves out toolchain, release and ops files" sh -c "cd \"$(at "$s")\" && for f in README.md CONTRIBUTING.md CHANGELOG.md release-please-config.json .release-please-manifest.json .github/workflows/release.yml docs/slo.md docs/dependencies.md docs/runbooks pyproject.toml package.json Cargo.toml go.mod python typescript rust go; do [ ! -e \"\$f\" ] || { echo \"unexpected \$f\"; exit 1; }; done"
   check "$s: baseline keeps the merge gate and local CI" sh -c "cd \"$(at "$s")\" && for f in .github/workflows/ci.yml .github/workflows/ci-local.yml .github/workflows/security.yml .github/dependabot.yml AGENTS.md CLAUDE.md SECURITY.md .pre-commit-config.yaml scripts/bootstrap-github.sh docs/SETUP.md; do [ -e \"\$f\" ] || { echo \"missing \$f\"; exit 1; }; done"
 done
+# The Code of Conduct, for GitHub's community profile: every open-source repo gets one, baseline or not, and
+# reports go through GitHub, never to an email. A proprietary repo gets none and links none.
+oss_sets=0 proprietary_sets=0
+for s in "${SETS[@]}"; do
+  if [[ $(answer "$s" license) == Proprietary ]]; then
+    proprietary_sets=$((proprietary_sets + 1))
+    check "$s: proprietary, so no Code of Conduct and no link to one" sh -c "cd \"$(at "$s")\" && [ ! -e CODE_OF_CONDUCT.md ] && ! git ls-files -co --exclude-standard -z '*.md' | xargs -0 grep -F CODE_OF_CONDUCT"
+  else
+    oss_sets=$((oss_sets + 1))
+    check "$s: open source, so a Code of Conduct reported to @example through GitHub, with no email" sh -c "cd \"$(at "$s")\" && grep -qF 'Contributor Covenant, version 2.1' CODE_OF_CONDUCT.md && grep -qF '[@example](https://github.com/example)' CODE_OF_CONDUCT.md && grep -qF 'Report content' CODE_OF_CONDUCT.md && ! grep -qE '[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]' CODE_OF_CONDUCT.md && for f in CONTRIBUTING.md README.md; do [ ! -e \"\$f\" ] || grep -qF '](CODE_OF_CONDUCT.md)' \"\$f\" || { echo \"\$f doesn't link CODE_OF_CONDUCT.md\"; exit 1; }; done"
+  fi
+done
+check "the answer sets include open-source and proprietary repos ($oss_sets and $proprietary_sets)" test "$oss_sets" -gt 0 -a "$proprietary_sets" -gt 0
+
 check "extra ecosystems reach dependabot" sh -c "grep -q 'package-ecosystem: bun' \"$(at base-pub)/.github/dependabot.yml\" && grep -q 'package-ecosystem: docker' \"$(at base-pub)/.github/dependabot.yml\""
 
 check "no duplicate dependabot entry for a managed ecosystem" sh -c "[ \"\$(grep -c 'directory: /\$' \"$(at py-extra)/.github/dependabot.yml\")\" = 3 ]"
