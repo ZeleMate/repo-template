@@ -38,7 +38,7 @@ The questions themselves (names, types, choices, defaults, validators) live in `
 
 **`github_plan`** (`free` / `pro`). Matters only for private repos: rulesets (the thing that makes `ci-ok` required on `main`) and environments only work on private repos with Pro. On private + free the bootstrap skips the ruleset and the threat model records the gap. Say this out loud when someone picks private + free, because "CI is required to pass" silently stops being true.
 
-**`license`** (`MIT`, `Apache-2.0`, `Proprietary`). Defaults to MIT for public, Proprietary for private. An open licence also adds `LICENSES/`, `REUSE.toml` and a `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1, reports through GitHub to `github_owner`), baseline repos included.
+**`license`** (`MIT`, `Apache-2.0`, `Proprietary`). Defaults to MIT for public, Proprietary for private. An open licence also adds `LICENSES/`, `REUSE.toml` and a `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1, with reports through GitHub's own tools and `github_owner` named as the maintainer who enforces it), baseline repos included.
 
 **`agentic`** (bool, default true). Yes if the app calls an LLM or runs agents. Adds the OWASP LLM / Agentic Top 10 sections to the threat model, `docs/agent-policy.md`, an Inspect AI `evals/` suite and the evals workflow (mock model on PRs, real model nightly, which needs a spend-capped API key). Say no for plain libraries and services, otherwise they carry a nightly job that needs a secret.
 
