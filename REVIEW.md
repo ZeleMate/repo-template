@@ -13,7 +13,7 @@ Report only findings you can point to in the diff. Prefer a concrete suggested c
 
 - A change in `template/`, `includes/` or `copier.yml` reaches every generated repo. Does it hold for each answer it applies to, including public and private, one and several languages, and a baseline repo?
 - Does `copier update` land it cleanly in a repo that already exists? Look for renamed or removed questions, changed defaults, and files a repo is likely to have edited.
-- Do the parts that must move together do so? Examples are a new question and `skills/repo-new/references/choosing-answers.md`, and a new setting and its line in `docs/SETUP.md.jinja`. README.md, "Maintaining the template", has the list.
+- Do the parts that must move together do so? Examples are a new question and `skills/repo-new/references/choosing-answers.md`, and a new setting and its line in `docs/SETUP.md.jinja`. CONTRIBUTING.md, "Things that must move together", has the list.
 
 ## 3. Correctness
 

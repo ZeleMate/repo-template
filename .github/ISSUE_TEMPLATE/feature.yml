@@ -1,0 +1,25 @@
+name: Feature request
+description: A new default, question, language, tool or workflow for generated repos
+labels: [enhancement, needs-triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve?
+      description: Who hits it, and what they do about it today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should the template do?
+      description: >-
+        Which repos it applies to (public or private, which languages, baseline repos), and what an existing
+        repo needs when it takes the change through copier update.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: A standard (OpenSSF, SLSA, OWASP), or reference projects that already do it.
