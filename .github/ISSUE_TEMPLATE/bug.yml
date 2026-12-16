@@ -1,0 +1,40 @@
+name: Bug report
+description: The template, a generated repo or a skill does something wrong
+labels: [bug, needs-triage]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Paste the failing check or command output if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The Copier command or skill prompt you ran, and any step after it.
+    validations:
+      required: true
+  - type: textarea
+    id: answers
+    attributes:
+      label: Answers
+      description: >-
+        The relevant lines of the generated repo's .copier-answers.yml (at least _commit, languages,
+        visibility). Leave out anything private.
+      render: yaml
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it show?
+      options:
+        - copier copy (a new repo)
+        - copier update (an existing repo)
+        - CI or security workflow in a generated repo
+        - bootstrap-github.sh or the settings audit
+        - The weekly template update check
+        - A Claude Code skill (plugin)
+        - Something else
+    validations:
+      required: true

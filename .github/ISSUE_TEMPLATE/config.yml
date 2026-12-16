@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/ZeleMate/repo-template/security/advisories/new
+    about: Please report security issues privately, not as public issues.
+  - name: A flaw in the central CI and security workflows
+    url: https://github.com/ZeleMate/workflows/issues
+    about: The reusable workflows generated repos call live in ZeleMate/workflows.

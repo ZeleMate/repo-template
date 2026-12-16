@@ -1,8 +1,21 @@
 # repo-template
 
-A [Copier](https://copier.readthedocs.io/) template that gives every new repo the same production baseline: CI, security scanning, dependency hygiene, releases, AI review, coding-agent config, and the docs a production codebase needs. It covers Python, TypeScript, Rust and Go, alone or together.
+[![CI](https://github.com/ZeleMate/repo-template/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ZeleMate/repo-template/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/tag/ZeleMate/repo-template?sort=semver&label=release)](https://github.com/ZeleMate/repo-template/tags)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-The choices come from the research report *Repo standards for agentic stacks*. Each one is backed by a standard (OpenSSF, NIST SSDF, SLSA, OWASP) or by what major reference projects actually run.
+A [Copier](https://copier.readthedocs.io/) template that gives every new repo the same production baseline: CI, security scanning, dependency hygiene, releases, AI review, coding-agent config, and the docs a production codebase needs. It covers Python, TypeScript, Rust and Go, alone or together, and keeps the repos it made current through `copier update`.
+
+Each choice is backed by a standard (OpenSSF, NIST SSDF, SLSA, OWASP) or by what major reference projects actually run. The reasoning behind the larger ones is in [`docs/adr/`](docs/adr/).
+
+It is opinionated: GitHub only, GitHub Actions only, Dependabot rather than Renovate, and CI that calls shared workflows in [`ZeleMate/workflows`](https://github.com/ZeleMate/workflows) (see [Using it for your own org](#using-it-for-your-own-org)). If those fit, you get a repo that passes its own checks on the first push.
+
+## Requirements
+
+- [uv](https://docs.astral.sh/uv/) (runs Copier 9.4 or later through `uvx`) and git
+- [`gh`](https://cli.github.com/), signed in, and `jq`, for the bootstrap script that creates the GitHub repo and applies its settings
+- The toolchain of each language you pick, so the lockfiles are written at generation: pnpm and Node for TypeScript, cargo for Rust, go for Go. One that's missing is skipped with a note, and you run its lock step later
+- For the plugin: [Claude Code](https://docs.claude.com/en/docs/claude-code)
 
 ## Quick start with Claude Code (recommended)
 
@@ -27,8 +40,8 @@ The skills live in `skills/` and their eval cases in `evals/<skill>/`; run one s
 ## Quick start by hand
 
 ```bash
-# 1. Generate (answers drive everything below)
-uvx copier copy --trust gh:<you>/repo-template my-project
+# 1. Generate from the newest release (answers drive everything below)
+uvx copier copy --trust gh:ZeleMate/repo-template my-project
 
 # 2. Create the GitHub repo and apply settings
 cd my-project
@@ -41,7 +54,9 @@ cd my-project
 ./scripts/bootstrap-github.sh --check
 ```
 
-`--trust` is needed because the template runs local post-generation tasks: `uv lock`, `pnpm install --lockfile-only`, `cargo generate-lockfile` and `chmod`. Nothing touches GitHub until you run the bootstrap script.
+Copier takes the newest tag by default. Use `gh:<your-org>/repo-template` instead if you forked it.
+
+`--trust` is needed because the template runs local post-generation tasks: `uv lock`, `pnpm install --lockfile-only`, `cargo generate-lockfile`, `go mod tidy` and `chmod`. Nothing touches GitHub until you run the bootstrap script.
 
 **Pull template improvements into existing repos:**
 
@@ -112,10 +127,31 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | Dependabot alerts + updates | ✓ | ✓ | ✓ |
 | Actions minutes | unlimited | ~2,000 Linux min/mo | ~3,000 Linux min/mo |
 
-## Maintaining the template
+## Using it for your own org
 
-- **A tag (`v1.2.0`) means a template release:** `copier update` and the weekly check use tags. Release only when generated repos get something worth taking, and at most once every two weeks. Two things skip the wait: an exploitable flaw in a copied file, and a template bug that breaks generated repos. The last step of each release is the rollout, which brings each active repo to an update PR that a person merges. The `repo-template-maintain` skill has the rules, the form of the tag message and the rollout.
-- **Bump pinned versions deliberately.** Action SHAs, hook revs, the gitleaks/OSV-Scanner checksums and Semgrep live in the template files. Dependabot keeps them current in generated repos; update the template itself quarterly. Resolve an action's tag with `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`: for an annotated tag, the `git/refs/tags` lookup gives the tag object's SHA, which `uses:` can't run. `./scripts/check-action-pins.sh` (in CI) fails on a pin that isn't a commit, or whose `# vX.Y.Z` comment names another commit.
-- **Test changes:** `./scripts/test-template.sh` generates every language combination and runs `skills/repo-new/scripts/verify-generated.sh` (actionlint, zizmor, pre-commit, Semgrep, osv-scanner and the real toolchains) on each, the same checker the skills use on real repos. CI runs it on every PR and weekly.
-- **Central workflow pin:** CI and security jobs live in `ZeleMate/workflows`. Move the template's pin with `./scripts/bump-central-pin.sh vX.Y.Z`; `./scripts/check-central-pins.sh` fails if the calls don't all pin one SHA. Generated repos get minor and patch central releases from Dependabot, and majors from a template release.
-- **Keep the skills in step.** A new question goes in `skills/repo-new/references/choosing-answers.md` as well as here; a new secret is one entry in `includes/secrets.jinja`, which SETUP.md, secrets.md, the bootstrap script and the generated repo's `.github/secret-requirements.json` (read by the audit) are rendered from, and `test-template.sh` fails if a workflow reads a secret that isn't listed there (ADR 0003); a new GitHub setting is one entry in `template/.github/settings-requirements.json.jinja`, which the bootstrap script applies and checks (`--check`, which the audit runs), plus its line in `docs/SETUP.md.jinja`; `scripts/test-github-settings.sh` tests both against recorded API responses (ADR 0005). Bump `.claude-plugin/plugin.json`'s version when skills change. A change to the plugin only gets no tag, so a skill must work with the newest tagged template.
+Generate from `gh:ZeleMate/repo-template` as it is, or fork it and generate from the fork. Both work; they differ in whom you trust.
+
+**As it is.** Generated repos run their CI and security jobs from [`ZeleMate/workflows`](https://github.com/ZeleMate/workflows), a public repo of reusable workflows, pinned to a full commit SHA ([ADR 0001](docs/adr/0001-centralise-ci-and-security-workflows.md)). A pinned SHA can't change under you, but each update to it (Dependabot moves minor and patch releases, a template release moves majors) is code from that repo running in yours. The weekly template check and `copier update` read this repo's tags.
+
+**Forked.** You own the release cadence and the CI code. Fork both repos, then:
+
+1. Point the template at your copy of the workflows: the `uses:` lines in `template/.github/workflows/ci.yml.jinja` and `security.yml.jinja`, the `ZeleMate/workflows*` patterns in `template/.github/dependabot.yml.jinja`, and the action allowlist in `template/.github/settings-requirements.json.jinja`.
+2. Change the canonical source in `skills/repo-new/references/template-source.md` and the owner in `.claude-plugin/`, if you use the plugin.
+3. Revisit the defaults in `copier.yml` (visibility, reviewers, quality platform).
+4. Run `./scripts/test-template.sh`, then tag a first release.
+
+Generated repos record their template source in `.copier-answers.yml` (`_src_path`), so a repo made from your fork takes its updates from your fork.
+
+## Versioning and support
+
+- **Template releases are semver tags** (`v2.2.0`). A major means a generated repo needs something beyond `copier update` (a new secret, a renamed question); each tag's message has an `Action needed:` line that says what. The tag messages are the changelog: `git tag -l 'v*' -n99`, or the issue the weekly check opens in each repo that is behind.
+- **Releases come at most every two weeks**, except for an exploitable flaw in a generated file or a bug that breaks generated repos.
+- **Only the newest release is supported.** Fixes are not backported; take them with `copier update`.
+- **The plugin is versioned on its own** in `.claude-plugin/plugin.json`, and its skills work with the newest tagged template.
+
+## Contributing, security, licence
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): how the template is put together, how to test a change, and how releases work.
+- [SECURITY.md](SECURITY.md): report vulnerabilities privately, through GitHub.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- Licence: [MIT](LICENSE). A generated repo gets the licence you pick when generating it.

@@ -86,6 +86,7 @@ A tag means a template release: `copier update` and the weekly check in each gen
    - Write PRs and issues in full, `ZeleMate/repo-template#151`. A bare `#151` would link to the generated repo's own issue.
    - Put names that start with `@`, such as `` `@eslint/js` ``, in backticks, or the issue mentions a GitHub user.
 3. With the user's go-ahead, tag semver from the latest tag, `git tag -a vX.Y.Z -F <message file>`, and push the tag.
+   Then publish it as a GitHub release with the same notes: `gh release create vX.Y.Z --verify-tag --notes-from-tag --title "$(git tag -l vX.Y.Z --format='%(contents:subject)')"`. Mark it latest; the release page is where people outside the generated repos read what changed.
 4. Roll it out, as below. The weekly check only catches a rollout that was skipped.
 
 ## Roll out a release
@@ -148,4 +149,4 @@ One line per repo: the PR, ready or blocked and by what, and what the user still
 
 ## Forking for another org
 
-Someone adopting this for their own org should fork it, then: change the canonical source in `skills/repo-new/references/template-source.md` and the marketplace/plugin manifests in `.claude-plugin/`, revisit defaults in `copier.yml` (owner, visibility, reviewers), and tag a first release. Generated repos record the fork as `_src_path`, so updates come from the fork from then on.
+Someone adopting this for their own org should fork it, and fork `ZeleMate/workflows` too if they want to own their CI code. Then: point the central workflow calls at their copy (the `uses:` lines in `template/.github/workflows/ci.yml.jinja` and `security.yml.jinja`, the `ZeleMate/workflows*` patterns in `template/.github/dependabot.yml.jinja`, and the `ZeleMate/*` entry of the action allowlist in `template/.github/settings-requirements.json.jinja`), change the canonical source in `skills/repo-new/references/template-source.md` and the marketplace/plugin manifests in `.claude-plugin/`, revisit defaults in `copier.yml` (visibility, reviewers, quality platform), run `test-template.sh`, and tag a first release. Generated repos record the fork as `_src_path`, so updates come from the fork from then on.
