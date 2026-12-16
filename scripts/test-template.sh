@@ -166,7 +166,7 @@ for s in "${SETS[@]}"; do
     check "$s: proprietary, so no Code of Conduct and no link to one" sh -c "cd \"$(at "$s")\" && [ ! -e CODE_OF_CONDUCT.md ] && ! git ls-files -co --exclude-standard -z '*.md' | xargs -0 grep -F CODE_OF_CONDUCT"
   else
     oss_sets=$((oss_sets + 1))
-    check "$s: open source, so a Code of Conduct reported to @example through GitHub, with no email" sh -c "cd \"$(at "$s")\" && grep -qF 'Contributor Covenant, version 2.1' CODE_OF_CONDUCT.md && grep -qF '[@example](https://github.com/example)' CODE_OF_CONDUCT.md && grep -qF 'Report content' CODE_OF_CONDUCT.md && ! grep -qE '[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]' CODE_OF_CONDUCT.md && for f in CONTRIBUTING.md README.md; do [ ! -e \"\$f\" ] || grep -qF '](CODE_OF_CONDUCT.md)' \"\$f\" || { echo \"\$f doesn't link CODE_OF_CONDUCT.md\"; exit 1; }; done"
+    check "$s: open source, so a Code of Conduct that names @example and reports through GitHub, with no email" sh -c "cd \"$(at "$s")\" && grep -qF 'Contributor Covenant, version 2.1' CODE_OF_CONDUCT.md && grep -qF '[@example](https://github.com/example)' CODE_OF_CONDUCT.md && grep -qF 'Report content' CODE_OF_CONDUCT.md && ! grep -qE '[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]' CODE_OF_CONDUCT.md && for f in CONTRIBUTING.md README.md; do [ ! -e \"\$f\" ] || grep -qF '](CODE_OF_CONDUCT.md)' \"\$f\" || { echo \"\$f doesn't link CODE_OF_CONDUCT.md\"; exit 1; }; done"
   fi
 done
 check "the answer sets include open-source and proprietary repos ($oss_sets and $proprietary_sets)" test "$oss_sets" -gt 0 -a "$proprietary_sets" -gt 0

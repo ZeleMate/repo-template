@@ -6,9 +6,9 @@ Be respectful and assume good faith. Critique ideas and code, not people. Harass
 
 ## Reporting
 
-Report a problem to the maintainer, [@ZeleMate](https://github.com/ZeleMate), through GitHub's own tools:
+Report a problem through GitHub's own tools:
 
-- On a comment, issue or pull request, open its **⋯** menu and choose **Report content**. You can send the report to the repository's maintainers, to GitHub, or to both.
+- On a comment, issue or pull request, open its **⋯** menu and choose **Report content**. The report goes to GitHub, which acts on content that breaks its Community Guidelines. This repository belongs to a personal account, and GitHub offers no way to send such reports to its maintainer.
 - For an account's behaviour across GitHub, use **Block or report** on that user's profile.
 
-Reports are handled privately. The maintainer may remove, edit or hide comments, lock threads, and block accounts that break this code. Enforcement follows the Contributor Covenant's [enforcement guidelines](https://www.contributor-covenant.org/version/2/1/code_of_conduct/#enforcement-guidelines).
+The maintainer, [@ZeleMate](https://github.com/ZeleMate), enforces this code in the repository. They may remove, edit or hide comments, lock threads, and block accounts that break it. Enforcement follows the Contributor Covenant's [enforcement guidelines](https://www.contributor-covenant.org/version/2/1/code_of_conduct/#enforcement-guidelines).
