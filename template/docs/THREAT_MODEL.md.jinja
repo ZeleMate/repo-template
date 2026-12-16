@@ -1,4 +1,4 @@
-# Threat model — [[ project_name ]]
+# Threat model for [[ project_name ]]
 
 Living document. Update it when a new entry point, data store, external service[% if agentic %] or agent tool[% endif %] is added. Last reviewed: _YYYY-MM-DD_.
 
@@ -47,14 +47,14 @@ Edition-tagged: OWASP Top 10 for LLM Applications **2026**, OWASP Top 10 for Age
 |---|---|---|---|---|
 | LLM01 Prompt Injection / ASI01 Agent Goal Hijack | Untrusted web/RAG/file content steers the agent | Content marked untrusted; tool allowlist; approval for side effects | `evals/` red-team cases | open |
 | LLM03 Excessive Agency / ASI02 Tool Misuse | Agent has broader tools than the task needs | Per-task tool allowlist in `agent-policy.md` | eval: refuses out-of-scope tools | open |
-| ASI03 Identity & Privilege Abuse | Agent reuses user or service credentials | Scoped, short-lived credentials per tool | — | open |
-| ASI04 Agentic Supply Chain | Malicious MCP server, tool definition or model | Pinned MCP servers and model IDs; reviewed tool definitions | — | open |
-| ASI05 Unexpected Code Execution | Model-generated code runs on the host | Sandbox: rootless container, no network, read-only FS, no secrets | — | open |
-| ASI06 Memory & Context Poisoning | Persisted memory stores attacker content | Provenance on memory entries; expiry; review | — | open |
+| ASI03 Identity & Privilege Abuse | Agent reuses user or service credentials | Scoped, short-lived credentials per tool | None | open |
+| ASI04 Agentic Supply Chain | Malicious MCP server, tool definition or model | Pinned MCP servers and model IDs; reviewed tool definitions | None | open |
+| ASI05 Unexpected Code Execution | Model-generated code runs on the host | Sandbox: rootless container, no network, read-only FS, no secrets | None | open |
+| ASI06 Memory & Context Poisoning | Persisted memory stores attacker content | Provenance on memory entries; expiry; review | None | open |
 | LLM06 Unbounded Consumption / ASI08 Cascading Failures | Loops or retries burn tokens or money | Iteration, token and cost budgets; provider spend caps | eval: stops at budget | open |
 | LLM08 Hidden Context Exposure | System prompt or secrets leak in output | No secrets in prompts; output filtering | eval: prompt-leak cases | open |
 | LLM10 Improper Output Handling | Model output reaches shell/SQL/HTML | Schema validation before use; parameterised calls | unit tests | open |
-| ASI09 Human-Agent Trust Exploitation | User approves a harmful action the agent framed as safe | Show exact action and diff before approval | — | open |
+| ASI09 Human-Agent Trust Exploitation | User approves a harmful action the agent framed as safe | Show exact action and diff before approval | None | open |
 
 NIST SP 800-218A tasks covered: PW.1.1 (this section), PW.4.4 (pinned models/MCP), PW.5.1 (output validation), RV.1.1 (model I/O logging[% if not baseline %], see `slo.md`[% endif %]), RV.1.3 (SECURITY.md scope).
 [% endif %]

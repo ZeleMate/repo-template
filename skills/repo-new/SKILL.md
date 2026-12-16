@@ -1,6 +1,6 @@
 ---
 name: repo-new
-description: Create a new repository with a production baseline from the repo-template Copier template — SHA-pinned GitHub Actions CI with a single ci-ok check, Semgrep/OSV-Scanner/Gitleaks/CodeQL, Dependabot with cooldowns, release-please releases, optional trusted publishing, Claude/CodeRabbit AI review, AGENTS.md + Claude Code config, threat model, ADRs and (for LLM apps) agent policy and evals. Python, TypeScript, Rust and Go, alone or together. Use this whenever someone wants to start, scaffold, bootstrap or init a new project/repo/service/library/package/agent app "properly", "production-ready", "with CI and security set up", or "from our template", even if they don't mention Copier or the template by name.
+description: Create a new repository with a production baseline from the repo-template Copier template. The baseline is SHA-pinned GitHub Actions CI with a single ci-ok check, Semgrep/OSV-Scanner/Gitleaks/CodeQL, Dependabot with cooldowns, release-please releases, optional trusted publishing, Claude/CodeRabbit AI review, AGENTS.md + Claude Code config, a threat model, ADRs and, for LLM apps, agent policy and evals. Python, TypeScript, Rust and Go, alone or together. Use this whenever someone wants to start, scaffold, bootstrap or init a new project/repo/service/library/package/agent app "properly", "production-ready", "with CI and security set up", or "from our template", even if they don't mention Copier or the template by name.
 ---
 
 # New repo from the template

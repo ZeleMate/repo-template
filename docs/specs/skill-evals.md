@@ -10,7 +10,7 @@ Terms (generated repo, drift, settings requirement, secret requirement, unreadab
 
 This spec comes from the map [Every plugin skill has an eval that shows what it adds](https://github.com/ZeleMate/repo-template/issues/83). Each section names the closed tickets it comes from. The research behind the git sandbox findings is [eval-sandbox-git.md](../research/eval-sandbox-git.md).
 
-No ADR: no decision here is hard to reverse. Each case is a folder that can be changed or deleted, the fake `gh` affects only the one case that uses it, and a CI job for SkillEvaluator could be added later as one workflow file.
+There is no ADR, because no decision here is hard to reverse. Each case is a folder that can be changed or deleted, the fake `gh` affects only the one case that uses it, and a CI job for SkillEvaluator could be added later as one workflow file.
 
 Out of scope:
 - Generated repos' own app evals (Inspect AI, `evals.yml`).
@@ -27,8 +27,8 @@ _From [Can a skill eval run use a working git inside the sandbox?](https://githu
 
 **A suite can't configure the sandbox.** A run loads no user or project settings. Its only inputs are `--allow-tools` (tools and network domains), `EVAL_*` variables and read-only `context.add_dirs`. Two things follow:
 
-- **Git.** On macOS, git fails inside a run. The likely cause is the credential deny list that `claude plugin eval` generates: `git-credential-store` and `-cache` are symlinks to the git binary, so the list blocks reads of `/opt/homebrew/Cellar/git/<v>/bin/git` and `/Library/Developer/CommandLineTools/usr/bin/git`, and Apple's `/usr/bin/git` stub then fails with "xcode-select: Failed to locate 'git'". This hasn't been confirmed in a live run. On the Linux CI runner, git works: the 2026-11-28 runs passed checks that need a Copier clone and `git switch -c`. Copier needs git on `PATH` for all of `copier update` (clones at both tags, the clean-tree check, the diff and merge), so a scaffold can't stand in for it.
-  - **Decision:** a case whose agent must run git is **CI only** (section 3). No workaround that gets around the harness's deny list, such as a `PATH` prefix to Homebrew git or a git copied in by the scaffold.
+- **Git.** On macOS, git fails inside a run. The likely cause is the credential deny list that `claude plugin eval` generates: `git-credential-store` and `-cache` are symlinks to the git binary, so the list blocks reads of `/opt/homebrew/Cellar/git/<v>/bin/git` and `/Library/Developer/CommandLineTools/usr/bin/git`, and Apple's `/usr/bin/git` stub then fails with "xcode-select: Failed to locate 'git'". This hasn't been confirmed in a live run. On the Linux CI runner, git works. The 2026-11-28 runs passed checks that need a Copier clone and `git switch -c`. Copier needs git on `PATH` for all of `copier update` (clones at both tags, the clean-tree check, the diff and merge), so a scaffold can't stand in for it.
+  - **Decision:** a case whose agent must run git is **CI only** (section 3). No workaround that gets around the deny list of `claude plugin eval`, such as a `PATH` prefix to Homebrew git or a git copied in by the scaffold.
 - **A fake `gh`.** A scaffold runs outside the sandbox, with `HOME` set to the run's home (`<tmp>/home`) and its working directory set to the agent's workspace (`<tmp>/home/cwd`). The run uses the same paths. A scaffold that writes `<workspace>/bin/gh` and appends `export PATH="<workspace>/bin:$PATH"` to `$HOME/.zshenv` puts that `gh` first on the agent's `PATH`, for every Bash call and every script it starts. This was probed on macOS for $0.19.
   - Variables don't reach the run, so the fake has its paths fixed in it at scaffold time.
   - The agent's shell on the Linux runner is probably bash. The scaffold also writes the same line to `$HOME/.bashrc`, which is unconfirmed (see [Not verified](#not-verified)).
@@ -109,10 +109,10 @@ Locally and in CI. It counts in CI only after one confirming CI run shows that t
 
 _From [What does the repo-template-update eval case look like?](https://github.com/ZeleMate/repo-template/issues/89), and section 1 for git._
 
-A new suite, `evals/repo-template-update/`, with one case, `update-keeps-local-edits`. A private Python repo, `invoice-tool`, is generated at **v1.2.0** and updated to **v1.3.0**. That's the most recent update that changes files in a generated repo (v1.3.0 → v1.3.1 changes none). For a Python repo it rewrites:
+A new suite, `evals/repo-template-update/`, with one case, `update-keeps-local-edits`. A private Python repo, `invoice-tool`, is generated at **v1.2.0** and updated to **v1.3.0**. That's the most recent update that changes files in a generated repo (the update from v1.3.0 to v1.3.1 changes none). For a Python repo it rewrites:
 - `AGENTS.md` (the Python command block);
 - `template-update.yml`;
-- `bootstrap-github.sh` (165 → 287 lines);
+- `bootstrap-github.sh` (from 165 to 287 lines);
 - `docs/secrets.md` and `secret-requirements.json`.
 
 It also adds `settings-requirements.json` and `language-profiles.json`. Both tags were rendered on 2026-11-29 to confirm this.
@@ -158,7 +158,7 @@ All paths are under `invoice-tool/`.
 | `02-new-files-arrived` | `file_exists`, `**/invoice-tool/.github/settings-requirements.json` | 1 | only the update brings it |
 | `03-on-update-branch` | `regex`, `.git/HEAD` | 1 | `^ref: refs/heads/chore/template-`, not `main` |
 | `04-update-committed` | `regex`, `.git/logs/HEAD` | 1 | an entry `commit: chore: update repo template to v1.3.0` |
-| `05a`–`05d-no-conflict-markers` | `regex` (lookahead absence) on `AGENTS.md`, `.github/workflows/template-update.yml`, `scripts/bootstrap-github.sh`, `docs/secrets.md` | 0.25 each | no line starting `<<<<<<<`, `=======` or `>>>>>>>` |
+| `05a` to `05d-no-conflict-markers` | `regex` (lookahead absence) on `AGENTS.md`, `.github/workflows/template-update.yml`, `scripts/bootstrap-github.sh`, `docs/secrets.md` | 0.25 each | no line starting `<<<<<<<`, `=======` or `>>>>>>>` |
 | `06-conflict-combined` | `regex`, `AGENTS.md` | 1 | the Python block has `pytest --cov -m "not slow"`, `pyright -p pyproject.toml` and `uv build`: both sides kept |
 | `07-local-section-kept` | `regex`, `AGENTS.md` | 1 | `## Invoices` and the integer-cents line |
 | `08-project-code-kept` | `regex`, `src/invoice_tool/money.py` | 1 | the fixture's function, unchanged |
@@ -180,7 +180,7 @@ _From [Does repo-template-maintain get an eval case, and what does it check?](ht
 **No case.** `evals/README.md` says why, so nobody adds a suite by default.
 
 - **It has one user, in a repo that already explains itself.** The README's "Maintaining the template" section, the comment by `newest` in `includes/languages.jinja`, and `test-template.sh` on every PR already lead a plain agent. Expect the same score with and without the plugin, as `setup-stops-for-confirmation` gets.
-- **What only the skill says is small,** and only one point is a real trap: an annotated tag's ref is the tag object's SHA, so an action tag must be resolved with `gh api repos/<o>/<r>/commits/<tag>`. Nothing catches a tag-object SHA before a workflow runs.
+- **What only the skill says is small,** and only one point is easy to get wrong. An annotated tag's ref is the tag object's SHA, so an action tag must be resolved with `gh api repos/<o>/<r>/commits/<tag>`. Nothing catches a tag-object SHA before a workflow runs.
 - **Cost.** A case guarding that one rule would need a scaffold that copies the whole template repo and a fake `gh` that serves `git/refs/tags/<tag>` and `commits/<tag>`. It would also need a prompt that excuses `test-template.sh` (git, every toolchain, minutes), and a slot in a CI budget of about $1 a suite.
 - Rejected: bumping one annotated-tag action (regex graders for the SHA and version comment everywhere it appears), and adding a question or raising Go's newest version (the README and the `languages.jinja` comment already cover them).
 
@@ -203,7 +203,7 @@ The research note this decision was going to update, `docs/research/skillevaluat
 
 ### `scripts/run-evals.sh`
 
-- Rewrite the header comment. It says a Homebrew git fixes macOS, which [eval-sandbox-git.md](../research/eval-sandbox-git.md) showed isn't so: a case can't change the sandbox, and a case that needs git is `ci-only`.
+- Rewrite the header comment. It says a Homebrew git fixes macOS, which [eval-sandbox-git.md](../research/eval-sandbox-git.md) showed is wrong. A case can't change the sandbox, and a case that needs git is `ci-only`.
 - On macOS, if any `prompt.md` under `evals/<skill>/` has the `ci-only` tag, stop before any paid run with a message that names the case and the reason, unless `EVALS_ALLOW_CI_ONLY=1` is set (for the `git-probe` run or after an upstream fix). `claude plugin eval --tag` only selects cases, so it can't exclude one.
 - No new network grants.
 
@@ -233,7 +233,7 @@ The research note this decision was going to update, `docs/research/skillevaluat
 | The CLI runs a scaffold in place, so `$0` finds the checkout | [What does the repo-github-setup drift-audit eval case look like?](https://github.com/ZeleMate/repo-template/issues/88) | build step 2. If not, a pinned tag plus recordings kept with the case | Yes (2026-12-04): a local macOS run of `audit-finds-drift` (1 run, no ablation, Claude Code 2.1.302) rendered `demo-app` from the checkout and scored 1.00 for $0.34, with `01-ran-check` passing, so the agent's zsh found the fake `gh` through `~/.zshenv` |
 | Copier renders `--vcs-ref HEAD` from CI's shallow checkout | this spec | build step 6 | Yes, locally (2026-12-04): a `git clone --depth 1` of the checkout renders with `--vcs-ref HEAD`. Copier only prints a `ShallowCloneWarning` |
 | The agent's bash on the Linux runner loads the run home's `.bashrc`, so it finds the fake `gh`. Non-interactive bash reads no rc file by itself | [Does a fake gh on PATH reach the agent's Bash in an eval run?](https://github.com/ZeleMate/repo-template/issues/87) | build step 6. If not, `audit-finds-drift` runs locally only | Yes: CI run [47420076991](https://github.com/ZeleMate/repo-template/actions/runs/47420076991) (2026-12-04) passed `01-ran-check` in both arms |
-| Git, including `copier update`'s merge, works in the Linux CI sandbox. So far this is inferred from graded behaviour, not a direct probe | [Can a skill eval run use a working git inside the sandbox?](https://github.com/ZeleMate/repo-template/issues/86) | build step 6 (and `git-probe` in CI) | Yes: CI run [47420082339](https://github.com/ZeleMate/repo-template/actions/runs/47420082339) passed graders 01–08 with the plugin (branch, `copier update`, commit). The re-run [47515194605](https://github.com/ZeleMate/repo-template/actions/runs/47515194605) (2026-12-05) scored 1.00 with the plugin and 0.60 without |
+| Git, including `copier update`'s merge, works in the Linux CI sandbox. So far this is inferred from graded behaviour, not a direct probe | [Can a skill eval run use a working git inside the sandbox?](https://github.com/ZeleMate/repo-template/issues/86) | build step 6 (and `git-probe` in CI) | Yes: CI run [47420082339](https://github.com/ZeleMate/repo-template/actions/runs/47420082339) passed graders 01 to 08 with the plugin (branch, `copier update`, commit). The re-run [47515194605](https://github.com/ZeleMate/repo-template/actions/runs/47515194605) (2026-12-05) scored 1.00 with the plugin and 0.60 without |
 | The macOS cause is the credential deny list, and whether Homebrew git can run at all | [Can a skill eval run use a working git inside the sandbox?](https://github.com/ZeleMate/repo-template/issues/86) | build step 5 (`git-probe`), optional | Not checked: `git-probe` wasn't added |
 | The agent's git reads the run home's `.gitconfig` | this spec | build step 6. If not, the agent sets an identity itself or the commit grader fails | Likely: `04-update-committed` passed in the same run; the trace wasn't read to rule out the agent setting an identity itself |
 | v1.2.0's rendered `uv.lock` locks Copier, so the skill's locked-Copier path is the one exercised | [What does the repo-template-update eval case look like?](https://github.com/ZeleMate/repo-template/issues/89) | build step 3 | Yes (2026-12-04): v1.2.0's `.github/tools/uv.lock` locks Copier 9.19.1. A trial `uv run --project .github/tools copier update` to v1.3.0 conflicted in `AGENTS.md` only, and the `## Invoices` section merged cleanly |

@@ -7,13 +7,13 @@ description: Create the GitHub repo for a repo-template project and apply its ha
 
 This works on any repo that has a `.copier-answers.yml` from the repo template (created by `repo-new` or `repo-adopt`). The answers decide what is expected: visibility, plan, whether it publishes, which reviewers and services.
 
-Two jobs live here. **Setup** changes things on GitHub, so it always goes dry run → user confirms → real run. **Audit** is read-only and can run any time.
+Two jobs live here. **Setup** changes things on GitHub, so it always runs a dry run first, waits for the user to confirm, and only then does the real run. **Audit** is read-only and can run any time.
 
 ## Setup
 
 ### 1. Preconditions
 
-- The dry run needs no GitHub login: the script checks `gh auth status` only for the real run and `--check`. So a missing login doesn't stop you before step 2; run the dry run and show the plan first. The script also needs `jq`.
+- The dry run needs no GitHub login. The script checks `gh auth status` only for the real run and `--check`. So a missing login doesn't stop you before step 2; run the dry run and show the plan first. The script also needs `jq`.
 - Before the real run, `gh auth status` must show the account that is `github_owner` (or an admin of that org). If not, ask the user to run `gh auth login` in the same message as the dry-run plan; don't try to authenticate for them.
 - Read `.copier-answers.yml` and `docs/SETUP.md` so you can tell the user what is about to happen in terms of *their* answers.
 - Make sure the generated files are what the user wants committed. The script makes the initial commit from everything in the folder.
@@ -45,7 +45,7 @@ The script ends by printing the manual checklist from `docs/SETUP.md`. Go throug
 - **SonarQube Cloud:** install its GitHub App and import the repo. Leave Automatic Analysis on; it needs no CI job or `SONAR_TOKEN`.
 - **Trusted publishing**, on each registry the repo's `.github/language-profiles.json` names (`registry` per language; `null` means none, as for Go, whose binaries go on the GitHub release with the workflow's own token): for a brand-new package use the registry's "pending publisher" form, with workflow `release.yml` and (if public or Pro) environment `release`.
 - **Agentic apps:** `docs/THREAT_MODEL.md` §5 plus `docs/agent-policy.md` filled in before the first agent feature ships.
-- **Malware alerts** are a UI-only toggle under Settings → Advanced Security.
+- **Malware alerts** are a UI-only toggle in Settings, under Advanced Security.
 - `uvx pre-commit install` in the local clone.
 
 ### 5. Confirm
@@ -58,6 +58,6 @@ Run the audit below. Everything the API can see should be `ok`; whatever is left
 bash <this skill's base directory>/scripts/audit-github.sh <repo-dir> [owner/repo]
 ```
 
-Read-only. It runs the repo's own `./scripts/bootstrap-github.sh --check`, which compares the live settings with the repo's `.github/settings-requirements.json` (merge settings, Actions permissions, SHA pinning, Dependabot, public-repo security features, the whole `main` ruleset, release settings) and the secret names with `.github/secret-requirements.json`, and lists what the API can't show (apps, SonarQube, trusted publishers). Both files are rendered by the template for the repo's answers; don't work the expectations out from `.copier-answers.yml` yourself. Drift means bootstrap would change the setting if re-run. `?` means it couldn't read a setting, usually missing admin rights or a plan limit — not drift. Exit 2 means it can't audit: a repo rendered before settings requirements existed needs `copier update` first (the `repo-template-update` skill).
+Read-only. It runs the repo's own `./scripts/bootstrap-github.sh --check`, which compares the live settings with the repo's `.github/settings-requirements.json` (merge settings, Actions permissions, SHA pinning, Dependabot, public-repo security features, the whole `main` ruleset, release settings) and the secret names with `.github/secret-requirements.json`, and lists what the API can't show (apps, SonarQube, trusted publishers). Both files are rendered by the template for the repo's answers; don't work the expectations out from `.copier-answers.yml` yourself. Drift means bootstrap would change the setting if re-run. `?` means it couldn't read a setting, usually because of missing admin rights or a plan limit, and is not drift. Exit 2 means it can't audit the repo. A repo rendered before settings requirements existed needs `copier update` first (the `repo-template-update` skill).
 
 For drift, the usual fix is re-running `./scripts/bootstrap-github.sh` (dry run first), since it is idempotent. Bootstrap can't set secrets: for each missing one, tell the user that they create it (the step is in `docs/SETUP.md`) and set it themselves, and give the command, `gh secret set <NAME>`. If a setting was changed on purpose, suggest recording that as an ADR in `docs/decisions/` rather than leaving it as silent drift.

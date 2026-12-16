@@ -6,7 +6,7 @@
 
 A [Copier](https://copier.readthedocs.io/) template that gives every new repo the same production baseline: CI, security scanning, dependency hygiene, releases, AI review, coding-agent config, and the docs a production codebase needs. It covers Python, TypeScript, Rust and Go, alone or together, and keeps the repos it made current through `copier update`.
 
-Each choice is backed by a standard (OpenSSF, NIST SSDF, SLSA, OWASP) or by what major reference projects actually run. The reasoning behind the larger ones is in [`docs/adr/`](docs/adr/).
+Each choice is backed by a standard (OpenSSF, NIST SSDF, SLSA, OWASP) or by what major reference projects run. The reasoning behind the larger ones is in [`docs/adr/`](docs/adr/).
 
 It is opinionated: GitHub only, GitHub Actions only, Dependabot rather than Renovate, and CI that calls shared workflows in [`ZeleMate/workflows`](https://github.com/ZeleMate/workflows) (see [Using it for your own org](#using-it-for-your-own-org)). If those fit, you get a repo that passes its own checks on the first push.
 
@@ -66,7 +66,7 @@ uv run --no-build --project .github/tools copier update --trust
 
 This runs the Copier version locked in the repo's `.github/tools/uv.lock`, which Dependabot keeps current.
 
-A weekly workflow in each generated repo opens an issue when a new template tag exists. The issue has the release notes, what the repo needs beyond the update, and a due date: two weeks after the oldest release the repo hasn't taken. Once that date has passed, the workflow comments on the issue.
+A weekly workflow in each generated repo opens an issue when a new template tag exists. The issue has the release notes, what the repo needs beyond the update, and a due date, two weeks after the oldest release the repo hasn't taken. Once that date has passed, the workflow comments on the issue.
 
 To mark a repo quiet, so that it gets no more of these issues and rollouts leave it out, run `gh workflow disable template-update.yml` in it.
 
@@ -89,9 +89,9 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 
 | Area | Default | Alternatives you can swap in |
 |---|---|---|
-| CI | GitHub Actions. Every action is pinned to a commit SHA, `permissions: {}` by default, and a single `ci-ok` required check (pinned to the GitHub Actions app). Python runs on every supported minor version. CI and security are short caller workflows that call reusable workflows in the public `ZeleMate/workflows` repo, pinned to one release SHA ([ADR 0001](docs/adr/0001-centralise-ci-and-security-workflows.md)); their tools (pre-commit, diff-cover, Semgrep) are locked with hashes there. Dependabot automerges non-major updates once `ci-ok` is green, where the ruleset exists | — |
-| Your own CI jobs | `.github/workflows/ci-local.yml`: written once, never updated by the template, called by `ci.yml` and part of the merge gate | — |
-| Workflow linting | zizmor + actionlint (pre-commit and CI) | — |
+| CI | GitHub Actions. Every action is pinned to a commit SHA, `permissions: {}` by default, and a single `ci-ok` required check (pinned to the GitHub Actions app). Python runs on every supported minor version. CI and security are short caller workflows that call reusable workflows in the public `ZeleMate/workflows` repo, pinned to one release SHA ([ADR 0001](docs/adr/0001-centralise-ci-and-security-workflows.md)); their tools (pre-commit, diff-cover, Semgrep) are locked with hashes there. Dependabot automerges non-major updates once `ci-ok` is green, where the ruleset exists | None |
+| Your own CI jobs | `.github/workflows/ci-local.yml`: written once, never updated by the template, called by `ci.yml` and part of the merge gate | None |
+| Workflow linting | zizmor + actionlint (pre-commit and CI) | None |
 | Static analysis (security) | **Public:** CodeQL default setup. **Private:** Semgrep CE in CI, because CodeQL needs a paid add-on there | Semgrep AppSec Platform free tier (10 repos, cross-file); Opengrep (LGPL fork) |
 | Code quality dashboard | SonarQube Cloud through its GitHub App (Automatic Analysis: no CI job or CI secret), opt-in. On by default for public repos, where the open-source plan is free and complete | Qlty (free tier); SonarQube Server Community Build (self-hosted) |
 | Dependency vulns | OSV-Scanner (checksum-verified binary) + Dependabot alerts; `cargo deny` for Rust; govulncheck for Go | Snyk / Socket free tiers |
@@ -99,17 +99,17 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | Secrets | Gitleaks (pre-commit + full-history CI scan); GitHub push protection on public repos | TruffleHog, GitGuardian |
 | Dependency updates | Dependabot, grouped weekly, 7-day cooldown (14 for majors) | Renovate (`minimumReleaseAge`) |
 | Releases | release-please from Conventional Commit PR titles; SBOM (SPDX) attached | changesets for pnpm monorepos |
-| Publishing | OIDC trusted publishing: PyPI (PEP 740 attestations), npm (provenance on public), crates.io. Go: the tag is the release; binaries with `SHA256SUMS` (and attestations on public) on the GitHub release | — |
+| Publishing | OIDC trusted publishing: PyPI (PEP 740 attestations), npm (provenance on public), crates.io. Go: the tag is the release; binaries with `SHA256SUMS` (and attestations on public) on the GitHub release | None |
 | AI review | Claude Code Action (runs on your Claude subscription; posts with the job's own token, so no Claude GitHub App) and/or CodeRabbit (free on public repos) | GitHub Copilot code review (enable via ruleset; billed per review); Qodo PR-Agent (MIT, your own API key) |
 | Spec conformance | **Custom:** `spec-review` skill + read-only `code-reviewer` skill (a forked subagent) + `REVIEW.md` | Nothing on the market does this by default |
-| Agent config | `AGENTS.md` (canonical) + `CLAUDE.md` importing it; `.claude/settings.json` deny rules, guard hook and formatter hook | — |
+| Agent config | `AGENTS.md` (canonical) + `CLAUDE.md` importing it; `.claude/settings.json` deny rules, guard hook and formatter hook | None |
 | Agentic app safety | Threat model keyed to OWASP LLM Top 10 2026 + Agentic Top 10; agent policy; Inspect AI evals (mock on PRs, real model nightly) | promptfoo |
-| Python | uv + `uv.lock` (7-day `exclude-newer`), Ruff, pyright/mypy strict, pytest + Hypothesis, coverage | — |
+| Python | uv + `uv.lock` (7-day `exclude-newer`), Ruff, pyright/mypy strict, pytest + Hypothesis, coverage | None |
 | TypeScript | pnpm (7-day `minimumReleaseAge`, `trustPolicy`), type-aware Oxlint with the typescript-eslint strict rules ([ADR 0007](docs/adr/0007-oxlint-as-the-default-typescript-linter.md)), Prettier, Vitest + fast-check | ESLint + typescript-eslint strict (`ts_linter: eslint`) |
-| Rust | pinned `rust-toolchain.toml`, clippy `-D warnings`, nextest, cargo-deny, proptest, `unsafe` forbidden | — |
+| Rust | pinned `rust-toolchain.toml`, clippy `-D warnings`, nextest, cargo-deny, proptest, `unsafe` forbidden | None |
 | Go | every minor from `go.mod`'s floor to the newest, golangci-lint v2 (standard + gosec, errorlint), `go test -race`, native fuzz tests, govulncheck | GoReleaser (single-language repos only) |
 | Coverage | 80% overall (Badge silver), **90% on changed lines** in PRs (diff-cover) | Codecov |
-| Docs | MADR ADRs (incl. the solo-review exception), threat model, SECURITY.md (OpenSSF template), Code of Conduct (open licences), dependency and secrets policy, SLOs, runbooks | — |
+| Docs | MADR ADRs (incl. the solo-review exception), threat model, SECURITY.md (OpenSSF template), Code of Conduct (open licences), dependency and secrets policy, SLOs, runbooks | None |
 
 ### Why some tools are opt-in rather than default
 

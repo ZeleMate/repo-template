@@ -17,12 +17,12 @@ Sources: oxc.rs docs and blog, the `oxc-project/oxc`, `tsgolint`, `tsrs` and `mi
 | Maintainers | ESLint under OpenJS Foundation; typescript-eslint has an established team | VoidZero-backed; one npm publisher account; tsgolint is mostly one contributor | ESLint |
 | Semver | Rule changes follow semver majors | New rules land in minors; **type-aware linting, nursery rules and JS plugins are outside semver** | ESLint |
 | Rule parity with the current config | n/a | 139 of 140 enabled rules map; the missing one (`no-octal`) is a syntax error in modules anyway | Equal |
-| Type-aware rules | 61+ (reference implementation) | 60–62 of typescript-eslint's; the 2 missing (`naming-convention`, `prefer-destructuring`) are in neither preset | Equal for this config |
+| Type-aware rules | 61+ (reference implementation) | 60 to 62 of typescript-eslint's; the 2 missing (`naming-convention`, `prefer-destructuring`) are in neither preset | Equal for this config |
 | Type-aware engine | TypeScript 6 JS API; **typescript-eslint caps `typescript` at `<6.1.0`**, its TS 7 backend is experimental | TypeScript 7 (Go) built in, no separate TypeScript needed | Oxlint |
 | Accuracy | Reference behaviour | Same 5 findings as ESLint on my probe file; open issues about false positives, nondeterminism and fixes that break `tsc` | ESLint |
 | Prettier | Needs `eslint-config-prettier` | No formatting rules on by default; 5 rules from eslint-config-prettier's list exist in Oxlint, all opt-in | Oxlint (one fewer dependency) |
 | Central CI | `pnpm run lint` | `pnpm run lint` | No change in ZeleMate/workflows |
-| Escape hatch | n/a | JS plugins are alpha and can't do type-aware rules; keep `eslint` as a choice | — |
+| Escape hatch | n/a | JS plugins are alpha and can't do type-aware rules; keep `eslint` as a choice | Neither |
 
 **Verdict: yes, with conditions** (see [Verdict](#verdict)).
 
@@ -77,7 +77,7 @@ On disk the Oxlint stack is larger (60 MB vs 46 MB, both including TypeScript's 
 
 ### Pre-commit mirror
 
-[`oxc-project/mirrors-oxlint`](https://github.com/oxc-project/mirrors-oxlint) has tags per release (`v1.96.0` → `61e91a99…`), so `pre-commit autoupdate --freeze` can SHA-pin it like the other hooks. But its hook is `language: node` with `additional_dependencies: ["oxlint@1.96.0"]` ([`.pre-commit-hooks.yaml`](https://github.com/oxc-project/mirrors-oxlint/blob/main/.pre-commit-hooks.yaml)). pre-commit installs that with npm, outside the pnpm lockfile, the 7-day cooldown and `trustPolicy`, and without `oxlint-tsgolint`, so the hook cannot lint type-aware and would run a second, differently resolved Oxlint. It doesn't fit. The template's pattern, a `repo: local` hook that runs the project's own toolchain, does, and it is optional: today there is no lint hook for ESLint either, and CI runs `pnpm run lint`.
+[`oxc-project/mirrors-oxlint`](https://github.com/oxc-project/mirrors-oxlint) has tags per release (`v1.96.0` is `61e91a99…`), so `pre-commit autoupdate --freeze` can SHA-pin it like the other hooks. But its hook is `language: node` with `additional_dependencies: ["oxlint@1.96.0"]` ([`.pre-commit-hooks.yaml`](https://github.com/oxc-project/mirrors-oxlint/blob/main/.pre-commit-hooks.yaml)). pre-commit installs that with npm, outside the pnpm lockfile, the 7-day cooldown and `trustPolicy`, and without `oxlint-tsgolint`, so the hook cannot lint type-aware and would run a second, differently resolved Oxlint. It doesn't fit. The template's pattern, a `repo: local` hook that runs the project's own toolchain, does, and it is optional: today there is no lint hook for ESLint either, and CI runs `pnpm run lint`.
 
 ### Versioning and semver
 
@@ -140,7 +140,7 @@ Oxlint enables only the `correctness` category by default (`oxlint --help` for 1
 
 ## Verdict
 
-**Yes, with conditions.** On security Oxlint is ahead: 5 packages instead of 98, provenance and trusted publishing on every package so pnpm's `trustPolicy` actually guards the linter, no install scripts, SHA-pinned release workflows. Against that stand a single npm publisher account, a token publish as recent as April, and a type-aware engine maintained mostly by one person. On quality, the proposed config reproduces 139 of the 140 rules the template runs today with the same options, the two type-aware rules Oxlint lacks are in neither preset, and it unblocks TypeScript 7, which typescript-eslint can't use yet. The costs are type-aware linting outside semver, a known set of accuracy issues, and three rules that are still nursery.
+**Yes, with conditions.** On security Oxlint is ahead: 5 packages instead of 98, provenance and trusted publishing on every package so pnpm's `trustPolicy` guards the linter, no install scripts, SHA-pinned release workflows. Against that stand a single npm publisher account, a token publish as recent as April, and a type-aware engine maintained mostly by one person. On quality, the proposed config reproduces 139 of the 140 rules the template runs today with the same options, the two type-aware rules Oxlint lacks are in neither preset, and it unblocks TypeScript 7, which typescript-eslint can't use yet. The costs are type-aware linting outside semver, a known set of accuracy issues, and three rules that are still nursery.
 
 Conditions:
 

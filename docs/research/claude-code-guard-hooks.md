@@ -84,27 +84,27 @@ Read from the matching rules above, not run. Every row is **unverified locally**
 
 | Command | deny hit? | ask hit? | Why |
 | :- | :- | :- | :- |
-| `cd x && npm publish` | yes | – | Compound commands are split; deny applies to any subcommand. |
-| `NPM_TOKEN=x npm publish` | yes | – | Deny matches past any leading assignment. |
-| `timeout 60 cargo publish` | yes | – | `timeout` is a stripped wrapper. |
-| `echo "$(npm publish)"`, `(npm publish)` | yes | – | Docs say subshells and command substitutions are checked. |
+| `cd x && npm publish` | yes | no | Compound commands are split; deny applies to any subcommand. |
+| `NPM_TOKEN=x npm publish` | yes | no | Deny matches past any leading assignment. |
+| `timeout 60 cargo publish` | yes | no | `timeout` is a stripped wrapper. |
+| `echo "$(npm publish)"`, `(npm publish)` | yes | no | Docs say subshells and command substitutions are checked. |
 | `bash -c 'npm publish'`, `sh -c '…'` | no | no | Docs' table: `bash -c` isn't matched. Only the outer `bash` is checked. |
 | `env npm publish`, `sudo npm publish` | no (unverified) | no | `env`/`sudo` aren't in the stripped-wrapper list. |
 | `npx pnpm publish`, `pnpm -r publish`, `npm --workspace a publish`, `pnpm --filter a publish` | no | no | Text before the first `*` must match; an option or runner before `publish` breaks the prefix. |
-| `git push --force origin main` | yes | – | Matches `git push --force *`. |
+| `git push --force origin main` | yes | no | Matches `git push --force *`. |
 | `git push origin main --force`, `git push origin main -f` | no | yes | Flag after the refspec; only the ask rule matches. |
 | `git push --force-with-lease`, `git push --force-if-includes` | no | yes | No space after `--force`, so the deny prefix doesn't match. |
 | `git push origin +main` | no | yes | `+` on a refspec forces a non-fast-forward update ([git-push, `<refspec>`](https://git-scm.com/docs/git-push)); no deny rule looks at refspecs. |
 | `git push origin :main`, `git push --delete origin main` | no | yes | Deletes the remote branch; only the ask rule matches. |
 | `git push --mirror`, `git push --all --force` | no / yes | yes | `--mirror` force-updates and deletes remote refs; not in deny. |
 | `git -C . push --force`, `git -c k=v push -f`, `/usr/bin/git push -f` | no | no | Docs' table: these forms get past `Bash(git push *)`. |
-| `gh api -X DELETE repos/o/r` | yes | – | Matches `gh api -X DELETE *`. |
+| `gh api -X DELETE repos/o/r` | yes | no | Matches `gh api -X DELETE *`. |
 | `gh api --method DELETE repos/o/r` | no | no | Long option spelling isn't covered. |
 | `gh api repos/o/r -X DELETE`, `gh api -XDELETE …`, `gh api -X delete …` | no | no | Option after the path, no space, or lower case; none match the prefix (case sensitivity of matching is **unverified**). |
 | `gh api -X PUT repos/o/r/actions/secrets/NAME`, `gh api -X POST repos/o/r/releases` | no | no | Same effect as the denied `gh secret` / `gh release create`, through the REST API. |
-| `gh secret set X`, `gh secret list` | yes | – | `gh secret *` denies every subcommand, read-only ones included. |
-| `gh pr merge 5 --admin`, `gh -R o/r pr merge 5` | – | yes / no | Global `-R` before `pr` breaks the ask prefix. |
-| `cat .env` | yes | – | Recognized file command, checked against `Read` deny. |
+| `gh secret set X`, `gh secret list` | yes | no | `gh secret *` denies every subcommand, read-only ones included. |
+| `gh pr merge 5 --admin`, `gh -R o/r pr merge 5` | no | yes / no | Global `-R` before `pr` breaks the ask prefix. |
+| `cat .env` | yes | no | Recognized file command, checked against `Read` deny. |
 | `grep -r TOKEN .`, `python -c "print(open('.env').read())"`, `source .env` | no | no | Docs: unnamed reads and subprocess reads aren't covered (`source` **unverified**). |
 
 What still stops some of these: Manual mode prompts for any non-read-only command; on GitHub, `main`'s ruleset, the merge gate and push protection reject force pushes and branch deletion on `main` server-side ([#85](https://github.com/ZeleMate/repo-template/issues/85) notes); package registries need credentials the agent may not have.
@@ -112,7 +112,7 @@ What still stops some of these: Manual mode prompts for any non-read-only comman
 ## Facts that bear on writing a guard hook
 
 - The hook receives the raw `command`; splitting on `&&`/`;`/`|`, unwrapping `bash -c '…'`, stripping env prefixes and `git -C`/`-c`/`gh -R` globals, and spotting `+refspec` or `--method DELETE` is the hook's own job.
-- Fail-open by default: a crash (exit 1), a missing `jq`, invalid JSON or a timeout lets the call through. `format.sh`'s `command -v jq … || exit 0` pattern is fail-open; a guard that should fail closed needs `exit 2` on those paths.
+- Hooks fail open by default. A crash (exit 1), a missing `jq`, invalid JSON or a timeout lets the call through. `format.sh`'s `command -v jq … || exit 0` pattern is fail-open; a guard that should fail closed needs `exit 2` on those paths.
 - A hook `deny` or exit 2 wins over every allow rule and every other hook's `allow`, but a non-org mod can override it in sessions without managed settings or an org login.
 - Hooks don't run until the folder is trusted in an interactive session, while deny/ask rules apply immediately. Under `-p`, both apply.
 - The docs offer the OS sandbox as the enforcement that "doesn't depend on the command text"; the map puts sandbox settings out of scope.

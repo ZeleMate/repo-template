@@ -8,7 +8,7 @@ status: accepted
 
 Three things decided it. Oxlint has 139 of the 140 rules the ESLint config enables, and the missing one, `no-octal`, is a syntax error in ES modules. It installs 5 packages instead of 98, all published with provenance, so pnpm's `trustPolicy: no-downgrade` protects the linter; `eslint` itself has never had provenance to lose. And typescript-eslint doesn't support TypeScript 7, while Oxlint's type-aware engine is built on it. The evidence is in the [research note](../research/oxlint-default-ts-linter.md).
 
-## Considered Options
+## Considered options
 
 - **Keep ESLint as the default.** It is the reference implementation, follows semver and has more maintainers. Rejected for the dependency footprint, the missing provenance and the TypeScript 7 block.
 - **Oxlint without a config, as the `oxlint` choice was before.** Rejected: only the default correctness rules run, and none are type-aware.

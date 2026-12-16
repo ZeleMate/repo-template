@@ -32,7 +32,7 @@ Go has no `/v0` or `/v1` paths, but from v2 on the module path must end in the m
 
 `go.mod` stays where it is; there's no `v2/` folder. Binaries need the new path too: `go install [[ go_module ]]/v2/cmd/[[ project_slug ]]@v2.0.0`.
 
-golangci-lint has no local version pin: CI pins it, and gofmt and goimports output barely changes between versions.
+golangci-lint has no local version pin. CI pins it, and gofmt and goimports output changes little between versions.
 
 [% endif %]
 Security issues: see [SECURITY.md](SECURITY.md).

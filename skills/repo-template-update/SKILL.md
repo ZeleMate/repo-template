@@ -26,7 +26,7 @@ In a rollout (the `repo-template-maintain` skill), the user's yes to its plan is
   gh api 'repos/{owner}/{repo}/actions/workflows/template-update.yml' --jq .state
   ```
 
-  On `disabled_manually`, ask whether the repo is active again, and only on a yes run `gh workflow enable template-update.yml`. In a rollout, don't ask: a security fix mustn't make a quiet repo active. `disabled_inactivity` is GitHub's doing, after 60 idle days, and doesn't mean quiet: offer to enable the check. If the state can't be read (no remote, no `gh` login), say so and go on.
+  On `disabled_manually`, ask whether the repo is active again, and only on a yes run `gh workflow enable template-update.yml`. In a rollout, don't ask, because a security fix mustn't make a quiet repo active. `disabled_inactivity` is GitHub's doing, after 60 idle days, and doesn't mean quiet: offer to enable the check. If the state can't be read (no remote, no `gh` login), say so and go on.
 
 ## 2. See what's coming
 
@@ -141,7 +141,7 @@ Commit as `chore: update repo template to <new-tag>`. With the user's go-ahead, 
 - new answers given, and how each conflict was resolved
 - what step 5 found, including the permission rules the repo keeps different on purpose
 - what blocks the merge, if anything
-- whether the GitHub settings may need re-applying after the merge: they may if the update changed `docs/SETUP.md`, `.github/settings-requirements.json` or `scripts/bootstrap-github.sh` (the `repo-github-setup` skill's audit shows it). Say it in your reply too
+- whether the GitHub settings may need re-applying after the merge. They may if the update changed `docs/SETUP.md`, `.github/settings-requirements.json` or `scripts/bootstrap-github.sh` (the `repo-github-setup` skill's audit shows it). Say it in your reply too
 - `Closes #<n>` for an open "Repo template update available" issue, and the PR it supersedes, if there is one
 
 If the repo restricts GitHub Actions to an allowlist (`gh api repos/<owner>/<repo>/actions/permissions` shows `allowed_actions: selected`), it must allow `ZeleMate/*`, `astral-sh/setup-uv@*` and `dependabot/fetch-metadata@*`, or `ci.yml` and `dependabot-automerge.yml` fail at startup with no logs. Changing the list is a repo setting: ask first. The `repo-github-setup` audit checks it.
@@ -152,6 +152,6 @@ Local checks don't replace CI: `verify-generated.sh` skips tools that aren't ins
 
 - Fix what the update caused, and push again.
 - A check that also fails in `main`'s latest run, or on a clean checkout of `main` if that run is older than the cause (such as a new advisory), isn't the update's fault. Name it in the PR as what blocks the merge, and leave the fix to the maintainer. Don't accept a security risk to get past it, such as renewing an expired vulnerability ignore.
-- Read the Claude review's comment too, if the repo has that review. Fix what the update got wrong, and list the rest in the PR: the review is advisory.
+- Read the Claude review's comment too, if the repo has that review. Fix what the update got wrong, and list the rest in the PR, because the review is advisory.
 
 The PR is ready to merge when `ci-ok` is green, it has no conflict with `main`, and step 5 is done. Otherwise its body says what blocks it.
