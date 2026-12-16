@@ -15,7 +15,7 @@ Out of scope:
 - Starter evals that drive the app itself instead of calling the model directly.
 - Adding a language to an existing single-language repo with `copier update`.
 
-**Status (2026-11-22):** built (steps 1–4), live-checked (step 5, on `ZeleMate/go-live-check`) and centrally released as `v1.1.0` (step 6) and released in template `v1.2.0` with plugin 1.2.0 (step 7). The facts nobody could check by reading are listed under [Not verified](#not-verified), and the build checklist says where each one gets checked.
+**Status (2026-11-22):** built (steps 1 to 4), live-checked (step 5, on `ZeleMate/go-live-check`) and centrally released as `v1.1.0` (step 6) and released in template `v1.2.0` with plugin 1.2.0 (step 7). The facts nobody could check by reading are listed under [Not verified](#not-verified), and the build checklist says where each one gets checked.
 
 ## 1. Copier questions and the starter
 
@@ -76,7 +76,7 @@ _From [What are the Go local hooks, and which ids does repo-lint skip?](https://
 - **`scripts/go-major-version.sh.jinja`**, rendered only when Go is managed, next to `bootstrap-github.sh`. Copier bakes in the Go package's manifest key (`go` or `.`) and its `go.mod` path. It uses only `sh` and `grep`, and is called through `sh` so it doesn't depend on the executable bit. The rule:
   - A version of 0 or 1 is never checked (Go has no `/v0` or `/v1` paths).
   - A major of 2 or higher fails unless the `module` line ends in `/vN` with N ≥ major.
-  - The lenient `≥` lets the preparation PR of a major bump pass: the module already says `/v2` while the manifest still says `1.x`, and the same for v2 → v3.
+  - The lenient `≥` lets the preparation PR of a major bump pass, because the module already says `/v2` while the manifest still says `1.x`, and the same for the step from v2 to v3.
 
 **`repo-lint.yml`'s `skip-hooks` default** in central `v1.1.0` becomes `gitleaks,prettier,cargo-fmt,golangci-lint-fmt`. The `golangci-lint` id reserved in [What does the central go.yml run, with which inputs, in which central release?](https://github.com/ZeleMate/repo-template/issues/64) became `golangci-lint-fmt`. Repos without Go skip an id they don't have, which does nothing.
 
@@ -106,8 +106,8 @@ Nothing else: no switch for `-race` or coverage. A repo that can't run `-race` (
 5. `go test -race -covermode=atomic -coverprofile=coverage.out ./...`.
 
 Some steps run on one leg only:
-- **Floor leg** (the first entry), on PRs only: `coverage.out` → gocover-cobertura → `diff-cover --fail-under=90`, as Python and TypeScript do. No packages are left out, `cmd/` included. If `go.mod`'s `go` line is above the floor, this leg fails on its own, so there's no separate consistency check.
-- **Newest leg** (the last entry): govulncheck, with text output. It fails only on vulnerable code that's actually called, and it checks the standard library of the Go running it.
+- **Floor leg** (the first entry), on PRs only: `coverage.out` goes through gocover-cobertura to `diff-cover --fail-under=90`, as Python and TypeScript do. No packages are left out, `cmd/` included. If `go.mod`'s `go` line is above the floor, this leg fails on its own, so there's no separate consistency check.
+- **Newest leg** (the last entry): govulncheck, with text output. It fails only on vulnerable code that's called, and it checks the standard library of the Go running it.
 - **No `gosec` step.** It overlaps Semgrep and CodeQL, and stays a linter in the repo's `.golangci.yml`.
 
 **Tool pins:**
@@ -147,7 +147,7 @@ _From [How do Go modules version and release from a subdirectory?](https://githu
 - **Private repos:** consumers set `GOPRIVATE` and need git credentials.
 
 **Versioning:**
-- `"bump-minor-pre-major": true` on the Go package only. In 0.x a breaking change bumps the minor, matching Go's "v0 promises nothing". It isn't set for Python, TypeScript or Rust: it would quietly change how existing repos version on their next `copier update`.
+- `"bump-minor-pre-major": true` on the Go package only. In 0.x a breaking change bumps the minor, matching Go's "v0 promises nothing". It isn't set for Python, TypeScript or Rust, because it would change how existing repos version on their next `copier update`.
 - Leaving v0 is deliberate: a commit with a `Release-As: 1.0.0` footer.
 
 **`publishes`:**
@@ -164,8 +164,8 @@ _From [How do Go modules version and release from a subdirectory?](https://githu
   1. Build the six binaries and write `SHA256SUMS`.
   2. Attest with `actions/attest`, in public repos only, like the PyPI job. `actions/attest-build-provenance` v4 is now a wrapper around it, and its README points new code to `actions/attest`.
   3. `gh release upload` into the draft release.
-  4. Public repos only: warm the proxy with `GOPROXY=https://proxy.golang.org go list -m <module>@<version>`. Never in private repos: the proxy can't fetch them, and the request would leak the module path.
-- **No GoReleaser.** Its open-source edition can't release from prefixed tags: the monorepo feature is Pro-only, and OSS fails to parse `go/vX.Y.Z` as semver. It would only fit single-language repos.
+  4. Public repos only: warm the proxy with `GOPROXY=https://proxy.golang.org go list -m <module>@<version>`. Never in private repos, because the proxy can't fetch them, and the request would leak the module path.
+- **No GoReleaser.** Its open-source edition can't release from prefixed tags. The monorepo feature is Pro-only, and OSS fails to parse `go/vX.Y.Z` as semver. It would only fit single-language repos.
 - **`sbom` waits for it:** `needs: [release-please, publish-go]`, running unless `publish-go` failed. That keeps the draft-then-publish safeguard, so a failed Go build leaves the release as a draft. The extra `needs` is rendered only when Go is managed and `publishes` is set. The repo-wide SPDX SBOM covers the Go module; there's no SBOM per binary.
 
 **v2 and later.** A breaking change at ≥1.0.0 makes release-please propose 2.0.0 and tag `go/v2.0.0` (or `v2.0.0`) while `go.mod` has no `/v2`. Go rejects that, and no release-please setting guards it. Instead:
@@ -174,7 +174,7 @@ _From [How do Go modules version and release from a subdirectory?](https://githu
   1. `copier update --trust --defaults -d go_module=<path>/v2` rewrites `go.mod`'s `module` line, and later updates keep the new path.
   2. Rewrite the internal imports to the `/v2` path.
   3. Merge with a breaking-change commit. release-please proposes 2.0.0 and the hook passes.
-- `go.mod` stays where it is (`go/` or the root), not in a `v2/` subfolder: both work for Go, and staying put keeps `go_dir`, CI and the release paths unchanged.
+- `go.mod` stays where it is (`go/` or the root), not in a `v2/` subfolder. Both work for Go, and staying put keeps `go_dir`, CI and the release paths unchanged.
 - Binary-only repos and libraries are the same here: `go install <module>/cmd/<slug>@v2.0.0` needs the `/v2` path too.
 - Rejected: docs only (a bad tag, release and binaries are messy to undo), and `always-bump-minor` versioning (no patch releases).
 
@@ -208,7 +208,7 @@ _From [What do the generated docs and agent rules say for Go?](https://github.co
 - When Python isn't in `languages`, the line adds "plus uv (hooks[, evals when `agentic`])". `uvx pre-commit install` already needs uv in every repo, so this covers Rust and TypeScript repos too.
 - No install line, for any language.
 
-**`CONTRIBUTING.md`:** a section "Releasing a new major version", rendered only when Go is managed. It has v0 → v1 (`Release-As: 1.0.0`) and the v2 steps from section 4. golangci-lint has no local version pin: CI pins it, and gofmt and goimports output barely changes between versions.
+**`CONTRIBUTING.md`:** a section "Releasing a new major version", rendered only when Go is managed. It has the step from v0 to v1 (`Release-As: 1.0.0`) and the v2 steps from section 4. golangci-lint has no local version pin. CI pins it, and gofmt and goimports output barely changes between versions.
 
 **`docs/dependencies.md`:**
 - The lockfiles line gains "`go.sum` (`go mod verify`, `go mod tidy -diff` in CI)".
@@ -239,7 +239,7 @@ _From [What do the generated docs and agent rules say for Go?](https://github.co
 _From [What does a Go repo with agentic get for evals?](https://github.com/ZeleMate/repo-template/issues/69)._
 
 Nothing changes for Go. The starter eval doesn't drive the app in any language: `tasks.py` sends prompts straight to the model with Inspect's `generate()`. So a Go repo with `agentic: true` gets the same Python `evals/` (Inspect AI, run with uv, hash-locked) and the same `evals.yml` as Rust and TypeScript repos do today. It needs no Go step and no binary build.
-- Rejected: a Go-native eval harness (none is as mature as Inspect, and it would split the eval setup by language), and no evals for Go.
+- Rejected: a Go-native eval framework (none is as mature as Inspect, and it would split the eval setup by language), and no evals for Go.
 - `agentic` stays `true` by default, whatever the language.
 
 ## 7. The `repo-standards` skills
@@ -327,7 +327,7 @@ Also in `test-template.sh`:
   - `go build ./...`
   - `go test -race ./...`
 - golangci-lint (`fmt --diff`, then `run`) runs only when installed, like actionlint.
-- No govulncheck: it needs network access to `vuln.go.dev`, and CI gates it.
+- No govulncheck, because it needs network access to `vuln.go.dev`, and CI gates it.
 - The pre-commit `SKIP` list is read from the `skip-hooks` default in `$central/.github/workflows/repo-lint.yml`, the central clone verify already makes, instead of the hard-coded `gitleaks,prettier,cargo-fmt`. Without this, verify fails on every Go repo, and the two lists could drift apart again.
 - The header's "Needs:" line gains Go and golangci-lint, both optional.
 
@@ -339,7 +339,7 @@ Without these, every Go check would be skipped in CI, and the starter `.golangci
 
 ## Not verified
 
-Everything below was read from docs and source but never run. Each item says where it gets checked in the build checklist, and, once checked, what was found (steps 1–4, 2026-11-22).
+Everything below was read from docs and source but never run. Each item says where it gets checked in the build checklist, and, once checked, what was found (steps 1 to 4, 2026-11-22).
 
 | Fact | From | Checked by | Result |
 |---|---|---|---|
@@ -347,7 +347,7 @@ Everything below was read from docs and source but never run. Each item says whe
 | Which Go version built golangci-lint v2.15.0, so it lints Go 1.27 code | [What is the current Go toolchain for lint, vuln scan, coverage and Dependabot?](https://github.com/ZeleMate/repo-template/issues/62) | `test-template.sh` (step 4) | **go1.27.0** (`golangci-lint version`). It lints the 1.27 starter with 0 issues |
 | Building govulncheck and gocover-cobertura from the central `tools/go` module and running them against the caller's module | [What does the central go.yml run, with which inputs, in which central release?](https://github.com/ZeleMate/repo-template/issues/64) | live check (step 5) | **Works**, in central CI on its Go fixture and when called from another repo (the live check, `ZeleMate/go-live-check`, at `b2e0db4`) |
 | setup-go's cache step with no `go.sum` (fallback: point the cache at `go.mod`) | [What does the central go.yml run, with which inputs, in which central release?](https://github.com/ZeleMate/repo-template/issues/64) | live check (step 5) | setup-go v7.1.0's default **throws** when the workspace root has no `go.sum` (`cache-restore.ts`), and its hashing ignores files outside the workspace. `go.yml` passes `cache-dependency-path` with `go.mod`, `go.sum` and `.central/tools/go/go.sum`, and runs before the self-checkout moves out. Cache restored and saved in central CI |
-| The coverage chain end to end (`go test -coverprofile` → gocover-cobertura → diff-cover), run from `go/` | [What is the current Go toolchain for lint, vuln scan, coverage and Dependabot?](https://github.com/ZeleMate/repo-template/issues/62) | live check (step 5) | **Works** from a subfolder: locally from `go/` against a base branch, and in central CI from `tests/fixtures/go` (diff-cover maps the paths; 94%), and from `go/` in the live check (100% on the changed `main.go` lines) |
+| The coverage chain end to end (`go test -coverprofile`, then gocover-cobertura, then diff-cover), run from `go/` | [What is the current Go toolchain for lint, vuln scan, coverage and Dependabot?](https://github.com/ZeleMate/repo-template/issues/62) | live check (step 5) | **Works** from a subfolder: locally from `go/` against a base branch, and in central CI from `tests/fixtures/go` (diff-cover maps the paths; 94%), and from `go/` in the live check (100% on the changed `main.go` lines) |
 | CodeQL autobuild with `go.mod` in `go/` | [What is the current Go toolchain for lint, vuln scan, coverage and Dependabot?](https://github.com/ZeleMate/repo-template/issues/62) | live check (step 5) | **Works.** Autobuild found `go/go.mod` and extracted both packages; it only logs that `go/go.sum` is missing |
 | OSV-Scanner's Go call analysis when the runner's Go can't build the module | [What is the current Go toolchain for lint, vuln scan, coverage and Dependabot?](https://github.com/ZeleMate/repo-template/issues/62) | live check (step 5), if it comes up; otherwise left open | Didn't come up: OSV-Scanner passed in the live check, where the runner's Go could build the module. Left open |
 | release-please-action v5.0.0's bundled code has `tag-separator` (release-please 17.6.0) and produces `go/vX.Y.Z` | [How do Go modules version and release from a subdirectory?](https://github.com/ZeleMate/repo-template/issues/63) | live check (step 5) | **Yes.** The release PR bumped only the Go package and the tag is `go/v0.2.0` |

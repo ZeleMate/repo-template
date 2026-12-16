@@ -7,7 +7,7 @@ Report only findings you can point to in the diff. Prefer a concrete suggested c
 ## 1. Does it do what was asked?
 
 - Find the linked issue, ADR or spec (PR body, branch name, commit message). List each requirement and whether the diff meets it.
-- Flag scope creep: changes not asked for.
+- Flag scope creep, meaning changes nobody asked for.
 
 ## 2. Effect on generated repos
 
@@ -19,7 +19,7 @@ Report only findings you can point to in the diff. Prefer a concrete suggested c
 
 - Logic errors, wrong conditions, unquoted or unset shell variables, and behaviour that differs between macOS and Linux.
 - Failures surfaced, not swallowed. A check that can't run must not look like a pass.
-- Tests: do they cover the changed behaviour, including the failure path?
+- Do the tests cover the changed behaviour, including the failure path?
 
 ## 4. Security
 

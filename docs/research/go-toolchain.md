@@ -14,7 +14,7 @@ Sources: go.dev docs and release notes, the Go module proxy, golangci-lint's doc
 | Lint and format | **golangci-lint v2** (v2.15.0), `version: "2"` config, `linters.default: standard`, formatter **gofmt** (not gofumpt) | Checksum-verified release binary, like OSV-Scanner and Gitleaks today |
 | Vulnerabilities | **govulncheck** (v1.10.0) at the default symbol level, text output, in `go.yml` | `go.sum`-locked tool in the central repo, or `go run …@v1.10.0` |
 | OSV-Scanner | Already scans `go.mod` as the template runs it; does not check the standard library by default | No change needed to cover Go modules |
-| Coverage | `go test -coverprofile` → **gocover-cobertura** (v1.5.0) → `diff-cover` at 90%, as for TypeScript | Same as govulncheck |
+| Coverage | `go test -coverprofile`, then **gocover-cobertura** (v1.5.0), then `diff-cover` at 90%, as for TypeScript | Same as govulncheck |
 | Tidiness | `go mod tidy -diff` and `go mod verify` | Built into `go` |
 | CodeQL | Default setup handles Go with autobuild; a root `cmd/` + `internal/` layout fits the documented autobuild path | Nothing to pin |
 | Semgrep CE | `p/default` already carries 84 Go rules | Already locked in central `tools/uv.lock` |
@@ -36,7 +36,7 @@ Sources: go.dev docs and release notes, the Go module proxy, golangci-lint's doc
 
 - `go-version-file: go.mod` uses the `toolchain` line if present, else the `go` line ([README](https://github.com/actions/setup-go)).
 - `stable` is the newest release; `oldstable` is the latest patch of the previous minor ([advanced usage](https://github.com/actions/setup-go/blob/main/docs/advanced-usage.md)). A matrix of `['1.26', '1.27']` installs the latest patch of each from the manifest. The aliases would avoid a caller edit at each Go release, but the template already passes an explicit list for Python, and an explicit list stays visible in the caller.
-- **It exports `GOTOOLCHAIN=local`** to the rest of the job ([`src/main.ts`, `setGoToolchain`](https://github.com/actions/setup-go/blob/main/src/main.ts)), so a matrix leg really runs the version it says. If a dependency update raises the `go` line above 1.26, the 1.26 leg fails instead of silently downloading 1.27. That is the check we want (see Dependabot below).
+- **It exports `GOTOOLCHAIN=local`** to the rest of the job ([`src/main.ts`, `setGoToolchain`](https://github.com/actions/setup-go/blob/main/src/main.ts)), so a matrix leg runs the version it says. If a dependency update raises the `go` line above 1.26, the 1.26 leg fails instead of silently downloading 1.27. That is the check we want (see Dependabot below).
 - Module caching is on by default and keyed on `go.mod` since v6; set `cache-dependency-path` to `<dir>/go.sum` to key on the lock ([README](https://github.com/actions/setup-go)). For a `working-directory` input, `cache-dependency-path: ${{ inputs.working-directory }}/go.sum`, the same shape `python.yml` uses for `uv.lock`.
 
 **Testing two releases.** The `python.yml` pattern carries over: a `go-versions` JSON-list input, `strategy.matrix.go: ${{ fromJSON(inputs.go-versions) }}`, `fail-fast: false`, and the changed-line coverage step only on the first (floor) entry. Copier writes the list from the floor answer, as it does for `python-versions`.
@@ -47,7 +47,7 @@ Sources: go.dev docs and release notes, the Go module proxy, golangci-lint's doc
 
 **Install and pin.** The docs say "It's highly recommended installing a specific version of golangci-lint", for reproducible CI ([CI installation](https://golangci-lint.run/docs/welcome/install/ci/)). They advise against `go install`, the tools pattern and `go tool`: those "aren't guaranteed to work", and "We don't recommend using `go tool`" ([local installation](https://golangci-lint.run/docs/welcome/install/local/)). So golangci-lint is the one Go tool that should come as a binary. Three options:
 
-1. **A checksum-verified download** of `golangci-lint-2.15.0-linux-amd64.tar.gz`, with `GOLANGCI_LINT_VERSION` and `GOLANGCI_LINT_SHA256` env vars, exactly like the OSV-Scanner and Gitleaks steps in central `security.yml`. This is my recommendation: it matches the existing pattern and the pin-refresh script can treat it the same way.
+1. **A checksum-verified download** of `golangci-lint-2.15.0-linux-amd64.tar.gz`, with `GOLANGCI_LINT_VERSION` and `GOLANGCI_LINT_SHA256` env vars, like the OSV-Scanner and Gitleaks steps in central `security.yml`. This is my recommendation: it matches the existing pattern and the pin-refresh script can treat it the same way.
 2. **The official action**, `golangci/golangci-lint-action` (v9.3.0, 2026-06-29, node24; [repo](https://github.com/golangci/golangci-lint-action), [releases](https://github.com/golangci/golangci-lint-action/releases)), SHA-pinned, with `version: v2.15.0`. It needs `actions/setup-go` first, caches `~/.cache/golangci-lint`, validates the config against the version's JSON schema (`verify: true`), and can annotate PRs. Its `install.ts` downloads the release archive with `tc.downloadTool` and I found no checksum check in it ([`src/install.ts`](https://github.com/golangci/golangci-lint-action/blob/main/src/install.ts)). With a minor version (`v2.13`) it resolves the latest patch, so it must be given a full patch version to be pinned.
 3. **The install script** (`curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b … v2.15.0`, from the local install page). It pipes a remote script to `sh`, which the template avoids elsewhere.
 
@@ -127,7 +127,7 @@ diff-cover accepts Cobertura, Clover, JaCoCo XML and LCov ([README](https://gith
 
 - Supported for version and security updates, private repos and vendoring ([supported ecosystems](https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories)). `cooldown` supports `gomod`, including the SemVer-bump days ([options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)). Pseudo-versions are always treated as prereleases. So the `cargo` block in `dependabot.yml.jinja` carries over as is: `cooldown.default-days: 7`, `semver-major-days: 14`, a `gomod-minor-patch` group with `update-types: [minor, patch]`, prefix `deps`, `directory` from the Go working directory.
 - The `managed_root` map in `dependabot.yml.jinja` (`{'python': 'uv', 'typescript': 'npm', 'rust': 'cargo'}`) needs `'go': 'gomod'`, or a single-language Go repo that also ticks `gomod` in `extra_ecosystems` gets two `gomod` entries for `/`.
-- Go's major versions are new module paths (`/v2`), so a v1 → v2 bump is an import-path change, not a version edit. I didn't find Dependabot docs on how it treats that; assume majors are rare and manual.
+- Go's major versions are new module paths (`/v2`), so a bump from v1 to v2 is an import-path change, not a version edit. I didn't find Dependabot docs on how it treats that; assume majors are rare and manual.
 - **Dependabot does not update the Go version.** It doesn't parse the `toolchain` line as a dependency; it only reads `go version` at runtime ([`file_parser.rb`](https://github.com/dependabot/dependabot-core/blob/main/go_modules/lib/dependabot/go_modules/file_parser.rb)). Bumping the `toolchain` line is an open request ([#13520](https://github.com/dependabot/dependabot-core/issues/13520)), and so is a `.go-version` file ([#15252](https://github.com/dependabot/dependabot-core/issues/15252)). So the floor moves by hand or through a template release, as Python's does.
 - **A dependency update can raise the `go` line silently**: `go get` lifts it to the highest `go` line among the requirements. An option to skip such updates is an open request ([#15714](https://github.com/dependabot/dependabot-core/issues/15714)). In a generated repo, the floor leg of the matrix (with setup-go's `GOTOOLCHAIN=local`) then fails, the merge gate goes red, and automerge waits. That's the right outcome, but `AGENTS.md` or `docs/dependencies.md` should say what to do: raise the floor deliberately, or hold the dependency.
 
@@ -148,7 +148,7 @@ Not verified:
 
 - Which Go version golangci-lint v2.15.0 was built with.
 - Running govulncheck and gocover-cobertura through `go tool` from a separate central module against the caller's module.
-- The full chain coverprofile → gocover-cobertura → diff-cover on a real PR, especially from a `go/` working directory.
+- The full chain from coverprofile through gocover-cobertura to diff-cover on a real PR, especially from a `go/` working directory.
 - What OSV-Scanner's Go call analysis does when the runner's Go can't build the module, and whether uncalled findings fail the scan (only GitHub issue reports).
 - CodeQL autobuild with `go.mod` in a subfolder or with a `go.work`.
 - How Dependabot handles Go major versions (`/v2` module paths).

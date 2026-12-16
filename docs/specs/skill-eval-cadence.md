@@ -6,7 +6,7 @@ This spec covers what makes a case due, when the catch-up runs, how the weekly c
 
 It comes from the map [Skill evals run when the skills change](https://github.com/ZeleMate/repo-template/issues/115). Each section names the closed tickets it comes from. A point marked _Settled in this spec_ is one the tickets left open. The research is in [skill-eval-cost-and-noise.md](../research/skill-eval-cost-and-noise.md) and [skill-eval-spend-ceiling.md](../research/skill-eval-spend-ceiling.md).
 
-No ADR: the policy is one workflow, one table and one script, and is easy to change.
+There is no ADR, because the policy is one workflow, one table and one script, and is easy to change.
 
 Out of scope:
 - Gating merges on eval scores: too noisy at a few runs per case with LLM judges.
@@ -61,7 +61,7 @@ A run of a case is complete when all of these hold for its with-plugin arm:
 
 A catch-up's complete run counts only once its `report` job has **reported** the case: opened or commented on its issue, or found that it needs neither. Otherwise a drop could go unseen when the run is cancelled or a GitHub call fails, because the case would no longer be due. An unreported case runs again in the next catch-up.
 
-A low score is still complete. A run cut short by the ceiling or by the Claude allowance isn't. Don't rely on `partial`: it stays `false` when the allowance runs out.
+A low score is still complete. A run cut short by the ceiling or by the Claude allowance isn't. Don't rely on `partial`, because it stays `false` when the allowance runs out.
 
 ### Working it out without stored state
 
@@ -124,8 +124,8 @@ _From [Can a workflow hold a weekly spending ceiling across eval runs?](https://
 
 | | Last two weeks | Three busy weeks before |
 |---|---|---|
-| Without repeats | $1.66–1.76 a week | $2.82–3.75 a week |
-| With repeats (about one run in seven, so roughly 30% more) | about $2.20 a week | about $3.70–4.90 a week |
+| Without repeats | $1.66 to 1.76 a week | $2.82 to 3.75 a week |
+| With repeats (about one run in seven, so roughly 30% more) | about $2.20 a week | about $3.70 to 4.90 a week |
 
 ## 5. Where results show up
 
@@ -168,7 +168,7 @@ _Settled in this spec:_ Python with the standard library only. It has to join gi
 - `run` takes the plan and calls `scripts/run-evals.sh <suite> --case <case> --runs <n> --ablation none --threshold 0 --no-publish`, following sections 3 and 4. The first run goes to `eval-out/<suite>/<case>/first/` and the repeats to `eval-out/<suite>/<case>/repeats/`.
 - `report` reads the plan, the results and what earlier attempts reported. It writes the summary, opens or comments on issues, saves which cases it reported, and exits 1 for a red run.
 
-`plan` must read both result layouts: a manual suite run writes one `aggregate-result.json` for all of a suite's cases. Each case's `dir` field (`evals/<suite>/<case>`) identifies it in both.
+`plan` must read both result layouts. A manual suite run writes one `aggregate-result.json` for all of a suite's cases. Each case's `dir` field (`evals/<suite>/<case>`) identifies it in both.
 
 ### `.github/workflows/skill-evals.yml`
 
@@ -208,7 +208,7 @@ _Settled in this spec:_ Python with the standard library only. It has to join gi
 - The allowance message in a run and in a judge, which stays green, and another error, which turns red.
 - The report: a new issue, a comment on an open one, a recovery, a failed GitHub call, a second attempt, and a case due for 7 and for 8 days.
 
-`CONTEXT.md` doesn't change: catch-up, case and due are eval-harness terms, not domain terms.
+`CONTEXT.md` doesn't change: catch-up, case and due are terms of the eval workflow, not domain terms.
 
 ## Not verified
 
@@ -230,4 +230,4 @@ _Settled in this spec:_ Python with the standard library only. It has to join gi
 5. **Schedule.** Add the `schedule` trigger. The next day, check that a scheduled run happened and that its summary is right.
 6. **README and status.** Make the `evals/README.md` changes, record what the checks found in [Not verified](#not-verified), and update this spec's status line.
 
-No plugin release is needed: the skills don't change.
+No plugin release is needed, because the skills don't change.

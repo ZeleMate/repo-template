@@ -34,7 +34,7 @@ Sources: GitHub's REST docs (API version 2022-11-28), [Permissions required for 
 | 15 | `repos/{repo}/actions/workflows/release.yml` | `RELEASE_PLEASE_TOKEN` is listed (repos with `languages`) and `release.yml` is in the repo | `state == "disabled_manually"` (the waiver) |
 | 16 | `repos/{TPL}`: the **template** repo from `_src_path` | `TEMPLATE_READ_TOKEN` has `only_if: template_private` (always) | `private` |
 
-How the script handles failed reads: an HTTP 404 is `missing`, which counts as drift. Any other failure, or a key that's absent from GitHub's answer, is `?`. So a token that can read an endpoint but gets a body without some field produces `?`, not a false drift. The exception is #5, where off means 404 (see "Open points").
+When a read fails, the script records an HTTP 404 as `missing`, which counts as drift. Any other failure, or a key that's absent from GitHub's answer, is `?`. So a token that can read an endpoint but gets a body without some field produces `?`, not a false drift. The exception is #5, where off means 404 (see "Open points").
 
 ## Permission per endpoint
 

@@ -6,7 +6,7 @@ status: accepted
 
 Every fact about a managed language that more than one file needs lives in its language profile, one object per language in `includes/languages.json`. The object is keyed by the language's `languages` id and grows out of the newest-known-versions file. Its fields are the display name, the newest known version, the toolchain binary, the lock command, the registry, the release-please type, the Dependabot entry, and the language's checks, each with an optional fixing form. Templates import the profiles from `includes/languages.jinja`, and shell reads the JSON with `jq`. As ADR 0003 does for secrets, the template renders the repo's own languages, with answer conditions already resolved, into `.github/language-profiles.json`. `verify-generated.sh` runs the checks listed there and no longer knows any language itself, and the skills read each language's lock command and registry from the same file. Before this, Go's facts were restated across 41 files. Copies had drifted: AGENTS.md documented `cargo clippy --locked` while the verifier ran it without `--locked`.
 
-## Considered Options
+## Considered options
 
 - **A Jinja-only module like `includes/secrets.jinja`.** Rejected: shell already reads the newest known versions with `jq`, and a JSON file keeps one format for both readers. The one answer-dependent fact, Python's type checker, fits a small `if` on the check.
 - **The verifier keeps its per-language case arms, and a test checks that they match AGENTS.md.** Rejected for the reason ADR 0003 rejected the same idea for secrets: the verifier ships in the plugin and runs against repos of any template version.

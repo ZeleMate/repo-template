@@ -6,7 +6,7 @@ Terms (generated repo, baseline repo, merge gate, guard) are defined in [CONTEXT
 
 This spec comes from the map [Generated repos guard risky agent actions with hooks](https://github.com/ZeleMate/repo-template/issues/85). Each section names the closed tickets it comes from. The research behind it is [claude-code-guard-hooks.md](../research/claude-code-guard-hooks.md), and the local probe results are on [Do the guard rules and a PreToolUse hook behave as the docs say?](https://github.com/ZeleMate/repo-template/issues/98).
 
-No ADR: no decision here is hard to reverse. The guards are copied files that a template release can change, and a repo can remove any of them.
+There is no ADR, because no decision here is hard to reverse. The guards are copied files that a template release can change, and a repo can remove any of them.
 
 Out of scope:
 - Guard hooks for this template repo itself.
@@ -151,7 +151,7 @@ _From [Do baseline repos get the guards, and how does repo-adopt bring them in?]
 **Baseline repos** (`languages: []`) get everything in sections 2 and 3 except the language-specific lockfile rules. The existing `npm`, `pnpm`, `uv` and `cargo` publish denies already render there and do no harm where those tools aren't used. Other stacks' commands (`bun publish`) are the repo's own call.
 
 **`repo-adopt`** (`skills/repo-adopt/SKILL.md`):
-- **Merge table:** `.claude/settings.json` belongs to the "Exists and is pure config" row. The template's file is the base, and the repo's own `allow`, `deny`, `ask` and `hooks` entries are added. The repo's own `PreToolUse` hooks stay next to `guard.sh`: they run in parallel and deny wins.
+- **Merge table:** `.claude/settings.json` belongs to the "Exists and is pure config" row. The template's file is the base, and the repo's own `allow`, `deny`, `ask` and `hooks` entries are added. The repo's own `PreToolUse` hooks stay next to `guard.sh`. They run in parallel, and deny wins.
 - **Step 4:** a line saying that where the repo allows something a template deny covers, the deny wins (deny beats allow). List each case in the PR body instead of removing the template's rule.
 - `guard.sh` is a new file under the "Doesn't exist in the repo" row. Copy it with its executable bit; `verify-generated.sh` checks it (section 6).
 - The path-fixing step needs nothing new, because `guard.sh` contains no paths.
@@ -236,11 +236,11 @@ Checked while building, with `claude -p` (Claude Code 2.1.302, 2026-12-06):
 - The word-boundary rules match the way bash does: with a stand-in program, `--workspace a publish`, `-r publish` and `--workspace a publish --tag x` are denied, and `run publish-docs` isn't.
 - With the force-push rules on a stand-in program, `-f` and `--force` are denied before the remote, between the remote and the refspec, and at the end. `push origin main` isn't.
 - In a rendered `py` repo with no remote, in `dontAsk` mode: `git -C . push origin '+main'` is denied with the guard's reason, `git -C . push origin main` is stopped with the ask reason, `git -C . status` runs, and an Edit of `.github/tools/uv.lock` is denied.
-- BSD `xargs` (macOS) and GNU `xargs` (Linux) split the table's commands the same way: every row passes locally and in CI.
+- BSD `xargs` (macOS) and GNU `xargs` (Linux) split the table's commands the same way. Every row passes locally and in CI.
 
 Live check (interactive, folder trusted, Claude Code 2.1.302, 2026-12-06), in a repo generated from the branch:
 - `git -C . push origin '+main'` is denied with the guard's reason, and an Edit of `.github/tools/uv.lock` is denied.
-- `gh -R o/r pr merge 1` shows a prompt with the guard's reason and waits for an answer, in auto mode too. The agent isn't told about a prompt that was accepted: it sees only the command's own output and may report that no guard fired.
+- `gh -R o/r pr merge 1` shows a prompt with the guard's reason and waits for an answer, in auto mode too. The agent isn't told about a prompt that was accepted. It sees only the command's own output and may report that no guard fired.
 - The hook took 26 ms and 59 ms on the two `gh` calls. Timed alone, a short command takes about 20 ms and a 200 KB heredoc about 2 s.
 
 ## Build checklist

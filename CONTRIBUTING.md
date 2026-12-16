@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. A change here reaches every repo generated from the template, so the bar is: it renders correctly for every answer, it lands cleanly through `copier update` in a repo that already exists, and it is tested.
+Thanks for helping. A change here reaches every repo generated from the template. It has to render correctly for every answer, land cleanly through `copier update` in a repo that already exists, and come with tests.
 
 By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately, as [SECURITY.md](SECURITY.md) says, not in an issue.
 
@@ -12,7 +12,7 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report se
 
 ## Set up
 
-You need uv, pnpm and Node. Cargo, go, golangci-lint, actionlint, zizmor and osv-scanner are optional: the tests skip what's missing and say so.
+You need uv, pnpm and Node. Cargo, go, golangci-lint, actionlint, zizmor and osv-scanner are optional. The tests skip what's missing and say so.
 
 ```bash
 uvx pre-commit@4.7.0 install
@@ -50,7 +50,7 @@ A skill change should also pass its eval suite: `./scripts/run-evals.sh <skill>`
 - **A new question** goes in `copier.yml`, the README's "Questions" table and `skills/repo-new/references/choosing-answers.md`, with a default that keeps today's behaviour for existing repos. At least one answer set in `test-template.sh` must exercise each branch it adds.
 - **A new secret** is one entry in `includes/secrets.jinja`. SETUP.md, secrets.md, the bootstrap script and `.github/secret-requirements.json` are rendered from it, and `test-template.sh` fails if a workflow reads a secret that isn't listed.
 - **A new GitHub setting** is one entry in `template/.github/settings-requirements.json.jinja`, plus its line in `template/docs/SETUP.md.jinja`. A new kind of entry needs a test in `tests/github-settings/`.
-- **Pinned versions.** Action SHAs, hook revs and tool versions live in the template files. Resolve an action's tag with `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`: for an annotated tag, the `git/refs/tags` lookup gives the tag object's SHA, which `uses:` can't run. Dependabot keeps them current in generated repos; the template itself gets a pin refresh each quarter.
+- **Pinned versions.** Action SHAs, hook revs and tool versions live in the template files. Resolve an action's tag with `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`. For an annotated tag, the `git/refs/tags` lookup gives the tag object's SHA, which `uses:` can't run. Dependabot keeps them current in generated repos; the template itself gets a pin refresh each quarter.
 - **Central workflows.** CI and security jobs live in [`ZeleMate/workflows`](https://github.com/ZeleMate/workflows). A change to them is made there and released there, then the template's pin moves with `./scripts/bump-central-pin.sh vX.Y.Z`.
 - **Skills.** Bump `version` in `.claude-plugin/plugin.json` when a skill changes. A plugin change gets no template tag, so a skill must work with the newest tagged template.
 
@@ -62,7 +62,7 @@ A skill change should also pass its eval suite: `./scripts/run-evals.sh <skill>`
 
 ## Releases
 
-A tag means a template release: `copier update` and the weekly check in every generated repo look for a newer tag. The maintainer decides when to release:
+Each tag is a template release. `copier update` and the weekly check in every generated repo look for a newer tag. The maintainer decides when to release:
 
 - Only when generated repos get something worth taking, and at most once every two weeks. An exploitable flaw in a generated file, or a bug that breaks generated repos, skips the wait.
 - The tag message has a fixed form, because the weekly check copies it into an issue in each repo that is behind. The `repo-template-maintain` skill gives the form, and the rollout that brings each active repo to an update PR.

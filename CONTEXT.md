@@ -37,7 +37,7 @@ The oldest version of a managed language that a generated repo supports, taken f
 _Avoid_: minimum version, MSRV
 
 **Newest known version**:
-The newest release of a managed language that the current template release knows about; it tops the CI version list and moves only with a template release. Only Python and Go have one: a TypeScript repo tests the one Node LTS major it picked, and a Rust repo builds with its own pinned toolchain.
+The newest release of a managed language that the current template release knows about; it tops the CI version list and moves only with a template release. Only Python and Go have one. A TypeScript repo tests the one Node LTS major it picked, and a Rust repo builds with its own pinned toolchain.
 _Avoid_: latest, current
 
 **Baseline repo**:
@@ -77,11 +77,11 @@ A GitHub setting a generated repo needs, with the value bootstrap writes, the va
 _Avoid_: desired state, hardened settings, baseline (that is a repo with no managed language)
 
 **Drift**:
-Where a generated repo's live GitHub state misses its settings or secret requirements: a setting that re-running bootstrap would overwrite, or a needed secret that isn't set.
+Where a generated repo's live GitHub state misses its settings or secret requirements, such as a setting that re-running bootstrap would overwrite, or a needed secret that isn't set.
 _Avoid_: misconfiguration, deviation
 
 **Rollout**:
-The last step of a template release: bringing every active repo to that release through an update PR that a person merges. One with an urgent security fix also covers the quiet repos it affects.
+The last step of a template release, which brings every active repo to that release through an update PR that a person merges. One with an urgent security fix also covers the quiet repos it affects.
 _Avoid_: sync, mass update, fleet update
 
 **Template lag**:

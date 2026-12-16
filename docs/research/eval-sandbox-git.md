@@ -16,7 +16,7 @@ Sources: Claude Code's [plugin evals](https://code.claude.com/docs/en/plugin-eva
 | Does git work on the CI runner? | **Yes, indirectly shown.** CI runs where the agent clones with Copier and branches with git pass (repo-new `02-pinned-to-tag`, repo-adopt `08-on-branch-not-pushed`, 2026-11-28). No direct `git --version` probe has run in CI | Strong but indirect |
 | What does `copier update` need git for? | Everything: cloning the template at the old and new tags, checking the project is a clean git repo, and the diff/merge. There is no non-git path. It finds `git` through `PATH` (plumbum `local["git"]`) and has no setting for the binary's path | Docs and source |
 
-The ticket says the runner is Ubuntu 24.04. The 2026-11-28 runs actually ran on the `ubuntu26/20261122.9` image (Ubuntu 26.04), because `ubuntu-latest` has moved. The AppArmor workaround in `skill-evals.yml` still worked there.
+The ticket says the runner is Ubuntu 24.04. The 2026-11-28 runs ran on the `ubuntu26/20261122.9` image (Ubuntu 26.04), because `ubuntu-latest` has moved. The AppArmor workaround in `skill-evals.yml` still worked there.
 
 ## What a suite can configure
 
@@ -57,7 +57,7 @@ Cellar/git/2.56.1/libexec/git-core/git-credential-cache -> ../../bin/git
 /Library/Developer/CommandLineTools/usr/libexec/git-core/git-credential-store -> ../../bin/git
 ```
 
-When the deny list resolves each helper to its real path, it lands on the git binary. That is an inference from the listing above, since the harness's code isn't public. `git-credential-osxkeychain` and `git-credential-netrc` are real files and appear under their own paths.
+When the deny list resolves each helper to its real path, it lands on the git binary. That is an inference from the listing above, since the code of `claude plugin eval` isn't public. `git-credential-osxkeychain` and `git-credential-netrc` are real files and appear under their own paths.
 
 ## macOS: what breaks, and what the probes show
 
@@ -95,11 +95,11 @@ The repo's `repo-template-update` skill also runs git directly: `git switch -c`,
 
 ## Options (not a decision)
 
-1. **CI-only case.** Run a `repo-template-update` case only on the Linux runner, where git evidently works, and skip it or mark it expected-to-fail on macOS. Cost: no local iteration. The case's `tags` could carry `ci-only` so `run-evals.sh` can filter it with `--tag`.
+1. **CI-only case.** Run a `repo-template-update` case only on the Linux runner, where the graded runs show that git works, and skip it or mark it expected-to-fail on macOS. Cost: no local iteration. The case's `tags` could carry `ci-only` so `run-evals.sh` can filter it with `--tag`.
 2. **Agent-side `PATH` prefix to Homebrew git.** If the authenticated probe shows `/opt/homebrew/bin/git` runs in the sandbox, the skill or prompt can't rely on it (users won't have it), but a suite could `export PATH=/opt/homebrew/bin:$PATH` in `append_system_prompt`. That would test the environment, not the skill. This depends on the open fact above.
-3. **Scaffold-provided git binary.** The scaffold runs as you, outside the sandbox. It could copy a git binary into the workspace (`./.tools/git`) under a path the deny list doesn't name, and the case could prepend it to `PATH`. The local probe shows that a copy runs and commits under a read deny, but HTTPS remotes failed. A case could avoid them with a local template repo the scaffold creates. This sidesteps a protection the harness adds on purpose: the copy can run `git credential` builtins (`store`, `cache`) that the deny list means to block, although the run's home is a fresh temp dir with no `~/.git-credentials`. Weigh that before choosing it.
+3. **Scaffold-provided git binary.** The scaffold runs as you, outside the sandbox. It could copy a git binary into the workspace (`./.tools/git`) under a path the deny list doesn't name, and the case could prepend it to `PATH`. The local probe shows that a copy runs and commits under a read deny, but HTTPS remotes failed. A case could avoid them with a local template repo the scaffold creates. This sidesteps a protection `claude plugin eval` adds on purpose: the copy can run `git credential` builtins (`store`, `cache`) that the deny list means to block, although the run's home is a fresh temp dir with no `~/.git-credentials`. Weigh that before choosing it.
 4. **Local template, no network.** Independent of the git question: the scaffold can create a local Copier template with two tags, as the probe does, so the update case needs no GitHub clone. That makes it faster and keeps it off the network grants.
-5. **Report the deny-list behaviour upstream.** If the probe confirms the cause, the harness denying the real git binary because helpers symlink to it looks unintended. The docs require git 2.31+ for evals, which implies git is meant to work. Reporting it (`/bug`) could fix macOS for every suite, including repo-new and repo-adopt locally.
+5. **Report the deny-list behaviour upstream.** If the probe confirms the cause, `claude plugin eval` denying the real git binary because helpers symlink to it looks unintended. The docs require git 2.31+ for evals, which implies git is meant to work. Reporting it (`/bug`) could fix macOS for every suite, including repo-new and repo-adopt locally.
 6. **Grade without running git in the sandbox.** Move `copier update` into the scaffold and grade only what the agent does after it (conflict resolution, summary). The scaffold runs as you with your `PATH` and full network, but within a 120-second limit, and it gets no other shell variables. This changes what the case tests: the skill's update procedure is no longer exercised.
 
 ## Probe to run next
@@ -111,4 +111,4 @@ A scratch case, `git-probe`, was written for this research but not committed. It
 - That the credential deny entries, rather than `PATH` or exec rules, are what makes git fail in a real macOS run. The settings file shows the entries. No authenticated run has shown the effect.
 - Whether Homebrew git runs inside a real eval run.
 - A direct `git --version` inside the CI sandbox. The evidence is from graded behaviour.
-- How the harness builds its credential deny list. It's undocumented, and inferred here from the symlinks.
+- How `claude plugin eval` builds its credential deny list. It's undocumented, and inferred here from the symlinks.

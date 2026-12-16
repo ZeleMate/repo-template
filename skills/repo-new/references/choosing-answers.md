@@ -29,7 +29,7 @@ The questions themselves (names, types, choices, defaults, validators) live in `
 
 **Empty `languages` makes a baseline repo.** Pick none when the repo keeps its own stack (Bun, Poetry, pip, conda, notebooks) and should not be moved onto the template's. It then gets security scanning, Dependabot, the merge gate, `ci-local.yml`, agent config, `SECURITY.md`, the GitHub setup script and, with an open licence, the licence files and `CODE_OF_CONDUCT.md`, and nothing else: no language folders, no `release.yml` or release-please config, no `CHANGELOG.md`, `README.md`, `CONTRIBUTING.md`, `docs/slo.md`, `docs/runbooks/` or `docs/dependencies.md`. The template doesn't release a baseline repo, so `publishes` isn't asked. On the command line pass `-d languages='[]'`. Promotion later is an answer change: add the language and run `copier update`.
 
-**`extra_ecosystems`** (multiselect, default empty: `pip`, `uv`, `npm`, `bun`, `cargo`, `gomod`, `docker`). Dependabot ecosystems at the repo root that the managed languages don't cover. For a baseline repo, list whatever its manifests use; a notebook-only repo with no manifest leaves it empty and gets Actions updates only. An ecosystem a managed language already covers at the root is skipped, so it can't be listed twice. OSV-Scanner needs no answer: it finds lockfiles itself.
+**`extra_ecosystems`** (multiselect, default empty: `pip`, `uv`, `npm`, `bun`, `cargo`, `gomod`, `docker`). Dependabot ecosystems at the repo root that the managed languages don't cover. For a baseline repo, list whatever its manifests use; a notebook-only repo with no manifest leaves it empty and gets Actions updates only. An ecosystem a managed language already covers at the root is skipped, so it can't be listed twice. OSV-Scanner needs no answer, because it finds lockfiles itself.
 
 **`visibility`** (`public` / `private`). The biggest lever, because it decides which GitHub security features are free:
 
@@ -42,7 +42,7 @@ The questions themselves (names, types, choices, defaults, validators) live in `
 
 **`agentic`** (bool, default true). Yes if the app calls an LLM or runs agents. Adds the OWASP LLM / Agentic Top 10 sections to the threat model, `docs/agent-policy.md`, an Inspect AI `evals/` suite and the evals workflow (mock model on PRs, real model nightly, which needs a spend-capped API key). Say no for plain libraries and services, otherwise they carry a nightly job that needs a secret.
 
-**`publishes`** (bool, default false). Yes only if packages go to PyPI / npm / crates.io, or, for Go, binaries go on the GitHub release (there's no registry: the tag is the release, and public modules install from it with `go install` either way). Adds OIDC trusted-publishing jobs, attestations, immutable releases and `docs/verify.md`. Releases (release-please, changelog, SBOM) happen either way.
+**`publishes`** (bool, default false). Yes only if packages go to PyPI / npm / crates.io, or, for Go, binaries go on the GitHub release (Go has no registry, so the tag is the release, and public modules install from it with `go install` either way). Adds OIDC trusted-publishing jobs, attestations, immutable releases and `docs/verify.md`. Releases (release-please, changelog, SBOM) happen either way.
 
 ## Third-party services
 

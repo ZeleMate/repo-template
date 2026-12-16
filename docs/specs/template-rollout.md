@@ -8,7 +8,7 @@ Terms (template release, generated repo, active repo, quiet repo, template lag, 
 
 It comes from the map [Generated repos keep up with the template](https://github.com/ZeleMate/repo-template/issues/136). Each section names the closed tickets it comes from. A point marked _Settled in this spec_ is one the tickets left open, and the maintainer confirmed it. The research on unattended updates, which this design doesn't use, is in [template-update-pr-automation.md](../research/template-update-pr-automation.md).
 
-No ADR: the process is text in two skills and one copied workflow, and is easy to change.
+There is no ADR, because the process is text in two skills and one copied workflow, and is easy to change.
 
 Out of scope:
 - Opening update PRs without a person starting it: rejected in [Who starts an update, and how far does it get before review?](https://github.com/ZeleMate/repo-template/issues/141), because it needs a stored credential that can write code and workflows.
@@ -53,7 +53,7 @@ Action needed: none
 
 _From [Who starts an update, and how far does it get before review?](https://github.com/ZeleMate/repo-template/issues/141) and [Which generated repos must stay current, and where is that recorded?](https://github.com/ZeleMate/repo-template/issues/139)._
 
-The rollout is the last step of the release, in `repo-template-maintain`. It runs in a session in the template repo and follows `repo-template-update` for each repo. There is no new skill. It stores nothing: what is left to do is read from GitHub each time, so a rollout that was interrupted is simply started again.
+The rollout is the last step of the release, in `repo-template-maintain`. It runs in a session in the template repo and follows `repo-template-update` for each repo. There is no new skill. It stores nothing. What is left to do is read from GitHub each time, so a rollout that was interrupted is started again.
 
 ### Which repos
 
@@ -124,7 +124,7 @@ _From [Who starts an update, and how far does it get before review?](https://git
 
 The skill still works on its own in one repo, with its own go-ahead before the push. Five changes:
 
-**Is the repo active again?** (step 1) Read the weekly check's state, as in section 2. If it's `disabled_manually`, ask whether the repo is active again, and run `gh workflow enable template-update.yml` only on a yes. Don't ask in a rollout: a security fix mustn't make a quiet repo active. If the state can't be read (no remote, no `gh` login), say so and go on.
+**Is the repo active again?** (step 1) Read the weekly check's state, as in section 2. If it's `disabled_manually`, ask whether the repo is active again, and run `gh workflow enable template-update.yml` only on a yes. Don't ask in a rollout, because a security fix mustn't make a quiet repo active. If the state can't be read (no remote, no `gh` login), say so and go on.
 
 **Read what both sides changed** (new step after the conflicts). A merge can be clean and still wrong, and nothing marks those files. Render the old and the new version with the repo's answers and list every file that the template changed and the repo had changed too:
 
@@ -218,9 +218,9 @@ The script:
 - After "A weekly workflow in each generated repo opens an issue when a new template tag exists": the issue's due date, and that `gh workflow disable template-update.yml` marks a repo quiet.
 - The skills table: `repo-template-maintain` also rolls a release out, with an example sentence.
 
-**`docs/specs/central-workflows.md`** says that `template-update.yml` doesn't change. That was about the central workflows and stays true: the check still looks only at the template version.
+**`docs/specs/central-workflows.md`** says that `template-update.yml` doesn't change. That was about the central workflows and stays true. The check still looks only at the template version.
 
-`CONTEXT.md` doesn't change: it already defines **Rollout**.
+`CONTEXT.md` doesn't change, because it already defines **Rollout**.
 
 ## 6. One-time steps before the first rollout
 
@@ -278,7 +278,7 @@ _Settled in this spec._
 
 `update-keeps-local-edits` has no GitHub behind it, so it also shows that an unreadable check state doesn't stop the update.
 
-**No suite for `repo-template-maintain`.** The decision in [skill-evals.md](skill-evals.md#4-repo-template-maintain-no-case) stands. A rollout case would need several repos, CI results and a fake `gh` that plays all of it. The first real rollout checks it instead: the maintainer sees the plan before anything is pushed, and merges every PR.
+**No suite for `repo-template-maintain`.** The decision in [skill-evals.md](skill-evals.md#4-repo-template-maintain-no-case) stands. A rollout case would need several repos, CI results and a fake `gh` that plays all of it. The first real rollout checks it instead. The maintainer sees the plan before anything is pushed, and merges every PR.
 
 `evals/README.md` gets a line on the new case, and `on_new_tag` in `triggers.json` doesn't change.
 
@@ -288,8 +288,8 @@ _Settled in this spec._
 |---|---|---|
 | A check disabled by hand stays off after a merged PR changes `template-update.yml` | the first update of a quiet repo | The skill disables it again after the merge |
 | ~~The overdue comment notifies the maintainer. It should, because they watch the repo~~ | **Checked 2026-12-15: false.** The maintainer doesn't watch forge-lab, and the test issue and its overdue comment reached no notification. The check now assigns the issue to the owner. A second live run did, and the assignment reached the maintainer's notifications (reason `assign`) | Done: the check assigns the owner |
-| `gh issue edit` by `GITHUB_TOKEN` can rewrite the body with `issues: write` only | **Checked 2026-12-15: true.** It rewrote [forge-lab#172](https://github.com/ZeleMate/forge-lab/issues/172), which the old check had opened | — |
-| A rollout of three repos fits in one session | **Checked 2026-12-15: true**, with the release and the live check in the same session | — |
+| `gh issue edit` by `GITHUB_TOKEN` can rewrite the body with `issues: write` only | **Checked 2026-12-15: true.** It rewrote [forge-lab#172](https://github.com/ZeleMate/forge-lab/issues/172), which the old check had opened | None |
+| A rollout of three repos fits in one session | **Checked 2026-12-15: true**, with the release and the live check in the same session | None |
 
 The live check ran before forge-lab's update was merged, from branches cut from the update PR's branch, since `workflow_dispatch` runs the branch's own copy of the workflow and the script. It set `_commit` to v1.3.0, not v2.1.0, so the date (2026-12-12, after v1.3.1) had passed and the comment path ran too. The first run opened the issue and commented; the second changed nothing. [forge-lab#172](https://github.com/ZeleMate/forge-lab/issues/172), the real update issue, was closed during the runs and reopened after, and the test issues ([forge-lab#174](https://github.com/ZeleMate/forge-lab/issues/174) and [forge-lab#175](https://github.com/ZeleMate/forge-lab/issues/175)) were closed as not planned.
 
@@ -299,6 +299,6 @@ The live check ran before forge-lab's update was merged, from branches cut from 
 2. **Skills and README.** Make the changes in sections 1 to 3 and 5. Bump the plugin's minor version, without a tag. Check the skill's commands against v2.1.2, the newest tagged template.
 3. **Weekly check.** Add the script, the workflow step, the offline test and its line in `ci.yml` (sections 4 and 7). `test-template.sh` passes.
 4. **Eval case** (section 7). Run the `repo-template-update` suite in CI on the branch, and add the scores to `evals/README.md`.
-5. **Release and first rollout.** A minor template release, with the new tag message form. Counted from v2.1.2 (2026-12-12), the two-week rule allows it from 2026-12-26. Then follow the new rollout step for the three active repos. They still run the old check at that point: it opens an issue, but without a date or a reminder.
-6. **Live check of the weekly check.** After forge-lab's update is merged, with the maintainer's go-ahead, push a branch there with `_commit` set back to v2.1.0 and run the workflow on it with `workflow_dispatch`. v2.1.1 is then the oldest release not taken, due on 2026-12-22, so the run should open the issue and, if that date has passed, comment on it. Run it again: nothing changes. Then close the issue and delete the branch.
+5. **Release and first rollout.** A minor template release, with the new tag message form. Counted from v2.1.2 (2026-12-12), the two-week rule allows it from 2026-12-26. Then follow the new rollout step for the three active repos. They still run the old check at that point. It opens an issue, but without a date or a reminder.
+6. **Live check of the weekly check.** After forge-lab's update is merged, with the maintainer's go-ahead, push a branch there with `_commit` set back to v2.1.0 and run the workflow on it with `workflow_dispatch`. v2.1.1 is then the oldest release not taken, due on 2026-12-22, so the run should open the issue and, if that date has passed, comment on it. Run it again, and nothing changes. Then close the issue and delete the branch.
 7. **Status.** Record what the rollout and the live check found in [Not verified](#not-verified), and update this spec's status line.

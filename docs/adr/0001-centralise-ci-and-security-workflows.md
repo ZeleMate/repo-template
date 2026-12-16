@@ -8,7 +8,7 @@ Generated repos call CI and security as reusable workflows from a public central
 
 The layout to build is in [docs/specs/central-workflows.md](../specs/central-workflows.md).
 
-## Considered Options
+## Considered options
 
 - **Keep everything copied.** One versioned thing and no public repo, but every CI fix means a hand-run `copier update` in each repo.
 - **Centralise everything that can move.** Rejected for the workflows listed under Consequences.
