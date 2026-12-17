@@ -50,6 +50,12 @@ updates:
     groups:
       [[ l.dependabot.group ]]:
         update-types: [minor, patch]
+[% if l.id == 'typescript' %]
+    ignore:
+      # The major matches node_version and moves with it: `copier update -d node_version=N`.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+[% endif %]
     commit-message:
       prefix: deps
 [% endfor %]
