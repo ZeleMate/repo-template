@@ -178,6 +178,19 @@ check "the answer sets include open-source and proprietary repos ($oss_sets and 
 
 check "extra ecosystems reach dependabot" sh -c "grep -q 'package-ecosystem: bun' \"$(at base-pub)/.github/dependabot.yml\" && grep -q 'package-ecosystem: docker' \"$(at base-pub)/.github/dependabot.yml\""
 
+# package.json pins @types/node to ^node_version, so only the npm entry holds its majors back.
+check "dependabot holds @types/node majors in the npm entry only" python3 -c '
+import sys
+for path in sys.argv[1:]:
+    entries = {}
+    for chunk in open(path).read().split("\n  - package-ecosystem: ")[1:]:
+        entries.setdefault(chunk.split("\n", 1)[0], []).append(chunk)
+    want = "- dependency-name: \"@types/node\"\n        update-types: [\"version-update:semver-major\"]"
+    assert len(entries.get("npm", [])) == 1 and want in entries["npm"][0], f"{path}: npm entry lacks the ignore"
+    others = [e for e, chunks in entries.items() if e != "npm" for c in chunks if "@types/node" in c]
+    assert not others, f"{path}: @types/node ignored in {others}"
+' "$(at ts)/.github/dependabot.yml" "$(at multi)/.github/dependabot.yml"
+
 check "no duplicate dependabot entry for a managed ecosystem" sh -c "[ \"\$(grep -c 'directory: /\$' \"$(at py-extra)/.github/dependabot.yml\")\" = 3 ]"
 check "ci-local.yml is never overwritten" sh -c "cd \"$(at py-extra)\" && echo '# mine' >> .github/workflows/ci-local.yml && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm init && uvx copier recopy --trust --defaults --quiet --vcs-ref HEAD --overwrite . >/dev/null 2>&1; grep -q '# mine' .github/workflows/ci-local.yml"
 
