@@ -12,6 +12,7 @@ It is opinionated: GitHub only, GitHub Actions only, Dependabot rather than Reno
 
 ## Requirements
 
+- macOS or Linux, because the post-generation tasks and scripts are bash. On Windows, use WSL
 - [uv](https://docs.astral.sh/uv/) (runs Copier 9.4 or later through `uvx`) and git
 - [`gh`](https://cli.github.com/), signed in, and `jq`, for the bootstrap script that creates the GitHub repo and applies its settings
 - The toolchain of each language you pick, so the lockfiles are written at generation: pnpm and Node for TypeScript, cargo for Rust, go for Go. One that's missing is skipped with a note, and you run its lock step later
@@ -135,7 +136,7 @@ Generate from `gh:ZeleMate/repo-template` as it is, or fork it and generate from
 
 **Forked.** You own the release cadence and the CI code. Fork both repos, then:
 
-1. Point the template at your copy of the workflows: the `uses:` lines in `template/.github/workflows/ci.yml.jinja` and `security.yml.jinja`, the `ZeleMate/workflows*` patterns in `template/.github/dependabot.yml.jinja`, and the action allowlist in `template/.github/settings-requirements.json.jinja`.
+1. Point the template at your copy of the workflows: the `uses:` lines in `template/.github/workflows/ci.yml.jinja` and `security.yml.jinja`, the `ZeleMate/workflows*` patterns in `template/.github/dependabot.yml.jinja`, and the action allowlist in `template/.github/settings-requirements.json.jinja`. The scripts that test and move the pin (`test-template.sh`, `check-central-pins.sh`, `bump-central-pin.sh`, and the plugin's `verify-generated.sh`) read the central repo from those `uses:` lines, so they follow without edits.
 2. Change the canonical source in `skills/repo-new/references/template-source.md` and the owner in `.claude-plugin/`, if you use the plugin.
 3. Revisit the defaults in `copier.yml` (visibility, reviewers, quality platform).
 4. Run `./scripts/test-template.sh`, then tag a first release.

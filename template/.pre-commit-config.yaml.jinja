@@ -65,7 +65,12 @@ repos:
 [% if 'typescript' in languages %]
       - id: prettier
         name: prettier
+[% if multi_lang %]
+        # pre-commit passes paths from the repo root, and prettier runs in the folder, so drop the prefix.
+        entry: bash -c 'cd [[ lang_dir.typescript ]] && exec pnpm exec prettier --write --ignore-unknown "${@#[[ lang_dir.typescript ]]/}"' --
+[% else %]
         entry: pnpm --dir [[ lang_dir.typescript ]] exec prettier --write --ignore-unknown
+[% endif %]
         language: system
         files: ^[% if multi_lang %][[ lang_dir.typescript ]]/[% endif %].*\.(ts|tsx|js|mjs|cjs|json|css)$
 [% endif %]

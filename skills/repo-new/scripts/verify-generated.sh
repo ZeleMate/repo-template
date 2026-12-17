@@ -3,7 +3,7 @@
 # The one checker for a generated repo: the skills run it, and scripts/test-template.sh runs it on
 # every answer set, so CI tests it too.
 #   verify-generated.sh [repo-dir]
-#   CENTRAL_DIR=<clone of ZeleMate/workflows>   reuse a clone instead of fetching the pinned SHA
+#   CENTRAL_DIR=<clone of the central workflows>   reuse a clone instead of fetching the pinned SHA
 # Each managed language's checks come from the repo's .github/language-profiles.json, rendered by
 # the template from its language profiles: the commands AGENTS.md documents, run in order.
 # Exits 0 if every check passes, 1 if any fails, 2 if repo-dir has no .copier-answers.yml.
@@ -42,7 +42,10 @@ grep -qs '/\.claude/hooks/guard\.sh' "$REPO/.claude/settings.json" && check "gua
 
 # CI runs pre-commit, the merge-gate check and Semgrep from the central workflow repo's hash-locked
 # tools, at the SHA ci.yml pins. CENTRAL_DIR=<clone> reuses a clone (test-template.sh passes its own).
-central_sha=$(grep -ohE 'ZeleMate/workflows/\.github/workflows/[a-z-]+\.yml@[0-9a-f]{40}' "$REPO"/.github/workflows/ci.yml 2>/dev/null | head -1 | sed 's/.*@//')
+# The central repo is the one ci.yml calls: ZeleMate/workflows, or a fork's own copy.
+central_call=$(grep -ohE 'uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/[a-z-]+\.yml@[0-9a-f]{40}' "$REPO"/.github/workflows/ci.yml 2>/dev/null | head -1)
+central_sha=${central_call##*@}
+central_repo=$(sed -E 's#^uses: ([^/]+/[^/]+)/.*#\1#' <<<"$central_call")
 if [[ -z "$central_sha" ]]; then
   echo "    FAIL central workflow pin"
   echo "         .github/workflows/ci.yml calls no central workflow at a full SHA; run copier update to restore the template's ci.yml"
@@ -51,7 +54,7 @@ else
   central="${CENTRAL_DIR:-}"
   if [[ -z "$central" ]]; then
     central="$(mktemp -d)/central"; git init -q "$central"
-    git -C "$central" fetch -q --depth 1 https://github.com/ZeleMate/workflows.git "$central_sha" && git -C "$central" checkout -q FETCH_HEAD
+    git -C "$central" fetch -q --depth 1 "https://github.com/$central_repo.git" "$central_sha" && git -C "$central" checkout -q FETCH_HEAD
   fi
   # pre-commit only sees tracked or staged files, so it stages without committing. Only when $REPO is
   # the top of its own repo: inside another repo (a monorepo, a dotfiles home), `git add -A` would
