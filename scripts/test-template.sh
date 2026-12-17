@@ -17,11 +17,12 @@ failed=() # answer sets and template assertions that failed
 # CENTRAL_DIR=<local clone> skips the download (for testing an unreleased central change).
 "$TEMPLATE/scripts/check-central-pins.sh"
 CENTRAL_SHA=$("$TEMPLATE/scripts/check-central-pins.sh" --sha)
+CENTRAL_REPO=$("$TEMPLATE/scripts/check-central-pins.sh" --repo)
 if [[ -z "${CENTRAL_DIR:-}" ]]; then
   CENTRAL_DIR="$OUT/.central"
   if [[ "$(git -C "$CENTRAL_DIR" rev-parse HEAD 2>/dev/null)" != "$CENTRAL_SHA" ]]; then
     rm -rf "$CENTRAL_DIR"; git init -q "$CENTRAL_DIR"
-    git -C "$CENTRAL_DIR" fetch -q --depth 1 https://github.com/ZeleMate/workflows.git "$CENTRAL_SHA"
+    git -C "$CENTRAL_DIR" fetch -q --depth 1 "https://github.com/$CENTRAL_REPO.git" "$CENTRAL_SHA"
     git -C "$CENTRAL_DIR" checkout -q FETCH_HEAD
   fi
 fi
@@ -121,6 +122,10 @@ for s in ts ts-eslint multi; do
   printf '%s\n' "$TYPE_AWARE_PROBE" > "$dir/src/probe.ts"
   check "$s: lint rejects a floating promise (a type-aware rule)" sh -c "cd \"$dir\" && out=\$(pnpm run lint 2>&1); rc=\$?; echo \"\$out\"; [ \$rc != 0 ] && echo \"\$out\" | grep -q no-floating-promises"
   rm -f "$dir/src/probe.ts"
+  # verify-generated.sh and repo-lint both skip the prettier hook, so its entry is only tested here.
+  printf 'export const probe   =  1\n' > "$dir/src/fmt-probe.ts"
+  check "$s: the prettier hook formats a TypeScript file" sh -c "cd \"$(at "$s")\" && git add -A && uv run --locked --no-build --project \"$CENTRAL_DIR/tools\" pre-commit run prettier --all-files; grep -qx 'export const probe = 1;' \"$dir/src/fmt-probe.ts\""
+  rm -f "$dir/src/fmt-probe.ts"; git -C "$dir" rm -q --cached --ignore-unmatch src/fmt-probe.ts
 done
 
 check "go: CI tests the floor ($(answer go go_version)) up to the newest known Go ($GO_NEWEST)" \

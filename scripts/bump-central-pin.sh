@@ -9,7 +9,8 @@ cd "$(dirname "$0")/.."
 
 tag="${1:-}"; force="${2:-}"
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: bump-central-pin.sh vX.Y.Z [--force]" >&2; exit 2; }
-repo=https://github.com/ZeleMate/workflows.git
+central=$(./scripts/check-central-pins.sh --repo)
+repo="https://github.com/$central.git"
 
 # An annotated tag lists the commit as <tag>^{}; a lightweight tag lists it directly.
 refs=$(git ls-remote "$repo" "refs/tags/$tag" "refs/tags/$tag^{}")
@@ -23,9 +24,9 @@ if [[ "$newest" != "$tag" && "$force" != "--force" ]]; then
   echo "refusing to move the pin back from $current to $tag (pass --force)" >&2; exit 1
 fi
 
-files=$(grep -rlE 'uses: ZeleMate/workflows/\.github/workflows/' template/.github/workflows)
+files=$(grep -rlF "uses: $central/.github/workflows/" template/.github/workflows)
 while IFS= read -r f; do
-  sed -E -i.bak "s|(uses: ZeleMate/workflows/\.github/workflows/[a-z-]+\.yml)@[0-9a-f]{40}  # v[0-9.]+$|\1@$sha  # $tag|" "$f"
+  sed -E -i.bak "s|(uses: ${central//./\\.}/\.github/workflows/[a-z-]+\.yml)@[0-9a-f]{40}  # v[0-9.]+$|\1@$sha  # $tag|" "$f"
   rm -f "$f.bak"
 done <<<"$files"
 ./scripts/check-central-pins.sh

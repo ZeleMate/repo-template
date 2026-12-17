@@ -244,6 +244,7 @@ t_dry_run() {
   rc_is 0 && [[ ! -s "$LOG" ]] && [[ "$n" = "$(expected_writes "$OUT/pub" | wc -l | tr -d ' ')" ]] \
     && has "[dry-run] gh api -X POST repos/example/demo-app/rulesets --input .github/rulesets/main.json" \
     && has "[dry-run] check that RELEASE_PLEASE_TOKEN is set" \
+    && has "[dry-run] check that TEMPLATE_READ_TOKEN is set (only if the template repo is private)" \
     || { echo "dry-run writes: $n; log:"; cat "$LOG"; return 1; }
 }
 check "dry run writes nothing and prints every write" t_dry_run
