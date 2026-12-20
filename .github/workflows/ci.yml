@@ -49,7 +49,7 @@ jobs:
           RUST_VERSION: ${{ steps.versions.outputs.rust }}
         run: rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt,clippy
       # The Rust checks' tools, as the central rust workflow installs them, so verify runs every check.
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6  # v2.90.16
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02  # v2.91.1
         with:
           tool: cargo-nextest,cargo-deny
       # The newest Go the template knows: it builds every answer set, the 1.26-floor ones included.
