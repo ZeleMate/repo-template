@@ -49,6 +49,7 @@ A skill change should also pass its eval suite: `./scripts/run-evals.sh <skill>`
 ## Things that must move together
 
 - **A new question** goes in `copier.yml`, the README's "Questions" table and `skills/repo-new/references/choosing-answers.md`, with a default that keeps today's behaviour for existing repos. At least one answer set in `test-template.sh` must exercise each branch it adds.
+- **Free text from an answer** (a name, a description) is data. Write it into TOML and JSON with `[[ x | to_json(ensure_ascii=False) ]]`, into bash in single quotes, and give the question a `validator` for what can't be escaped. The "answers are data" section of `test-template.sh` tests both.
 - **A new secret** is one entry in `includes/secrets.jinja`. SETUP.md, secrets.md, the bootstrap script and `.github/secret-requirements.json` are rendered from it, and `test-template.sh` fails if a workflow reads a secret that isn't listed.
 - **A new GitHub setting** is one entry in `template/.github/settings-requirements.json.jinja`, plus its line in `template/docs/SETUP.md.jinja`. A new kind of entry needs a test in `tests/github-settings/`.
 - **Pinned versions.** Action SHAs, hook revs and tool versions live in the template files. Resolve an action's tag with `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`. For an annotated tag, the `git/refs/tags` lookup gives the tag object's SHA, which `uses:` can't run. Dependabot keeps them current in generated repos; the template itself gets a pin refresh each quarter.

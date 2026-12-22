@@ -1,7 +1,7 @@
 [project]
 name = "[[ project_slug ]]"
 version = "0.1.0"
-description = "[[ description ]]"
+description = [[ description | to_json(ensure_ascii=False) ]]
 [% if not multi_lang %]
 readme = "README.md"
 [% endif %]
@@ -9,7 +9,7 @@ requires-python = ">=[[ python_version ]][% if python_max_version %],<3.[[ (pyth
 [% if is_oss %]
 license = "[[ license ]]"
 [% endif %]
-authors = [{ name = "[[ author_name ]]", email = "[[ author_email ]]" }]
+authors = [{ name = [[ author_name | to_json(ensure_ascii=False) ]][% if author_email %], email = "[[ author_email ]]"[% endif %] }]
 dependencies = []
 
 [dependency-groups]

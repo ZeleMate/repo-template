@@ -18,14 +18,15 @@ _envops:
 project_name:
   type: str
   help: Human-readable project name
-  validator: "[% if not project_name.strip() %]Required[% endif %]"
+  validator: >-
+    [% if not project_name.strip() %]Required[% elif project_name.splitlines() | length > 1 or '\\' in project_name or '"""' in project_name %]Use one line, without backslashes or triple quotes[% endif %]
 
 project_slug:
   type: str
   help: Repository / package name (lowercase, dashes)
   default: "[[ project_name.strip().lower().replace(' ', '-').replace('_', '-') ]]"
   validator: >-
-    [% if project_slug != project_slug.lower() or not project_slug.replace('-', '').isalnum() %]Use lowercase letters, digits and dashes[% endif %]
+    [% if not project_slug.isascii() or project_slug != project_slug.lower() or not project_slug.replace('-', '').isalnum() or project_slug.strip('-') != project_slug %]Use lowercase letters (a-z), digits and dashes, with no dash at either end[% endif %]
 
 repo_name:
   type: str
@@ -42,23 +43,32 @@ package_name:
   help: Python import name
   default: "[[ project_slug.replace('-', '_') ]]"
   when: "[[ 'python' in languages ]]"
+  validator: >-
+    [% if not (package_name.isascii() and package_name.isidentifier()) %]Use a Python identifier: letters, digits and underscores, not starting with a digit[% endif %]
 
 description:
   type: str
   help: One-line description
   default: ""
+  validator: "[% if description.splitlines() | length > 1 %]Use one line[% endif %]"
 
 author_name:
   type: str
   help: Author name
+  validator: "[% if author_name.splitlines() | length > 1 %]Use one line[% endif %]"
 
 author_email:
   type: str
   help: Author email (used in package metadata and SECURITY.md for private repos)
+  # Not a full address check: it stops typos, and characters that would need escaping where it is written.
+  validator: >-
+    [% if author_email and (author_email.split('@') | length != 2 or author_email.split() | length != 1 or author_email.startswith('@') or author_email.endswith('@') or '"' in author_email or '\\' in author_email or '<' in author_email or '>' in author_email) %]Use a plain address, e.g. ada@example.com[% endif %]
 
 github_owner:
   type: str
   help: GitHub user or organization that will own the repo
+  validator: >-
+    [% if not (github_owner.isascii() and github_owner.replace('-', '').replace('_', '').isalnum()) or github_owner.startswith('-') %]Use the GitHub login: letters, digits and dashes[% endif %]
 
 # ---------------------------------------------------------------- shape
 languages:
@@ -156,6 +166,8 @@ sonar_organization:
   help: SonarQube Cloud organization key
   default: "[[ github_owner | lower ]]"
   when: "[[ quality_platform == 'sonarqube-cloud' ]]"
+  validator: >-
+    [% if not (sonar_organization.isascii() and sonar_organization.replace('-', '').replace('_', '').replace('.', '').isalnum()) %]Use the organization key: letters, digits, dashes and underscores[% endif %]
 
 # ---------------------------------------------------------------- toolchains
 python_version:
@@ -202,12 +214,16 @@ rust_toolchain:
   help: Pinned Rust toolchain
   default: "1.99.0"
   when: "[[ 'rust' in languages ]]"
+  validator: >-
+    [% if not (rust_toolchain.isascii() and rust_toolchain.replace('.', '').replace('-', '').replace('_', '').isalnum()) %]Use a toolchain name, e.g. 1.99.0[% endif %]
 
 rust_msrv:
   type: str
   help: Minimum supported Rust version (rust-version in Cargo.toml)
   default: "1.97"
   when: "[[ 'rust' in languages ]]"
+  validator: >-
+    [% if not (rust_msrv.isascii() and rust_msrv.replace('.', '').isdigit()) %]Use a version, e.g. 1.97[% endif %]
 
 go_version:
   type: str
@@ -227,7 +243,7 @@ go_module:
   default: "github.com/[[ github_owner ]]/[[ repo_name ]][% if multi_lang %]/[[ lang_dir.go ]][% endif %]"
   when: "[[ 'go' in languages ]]"
   validator: >-
-    [% if go_module.split() | length != 1 or go_module != go_module.strip() or '.' not in go_module.split('/')[0] %]Use a module path like github.com/owner/repo: no spaces, and a host with a dot first[% endif %]
+    [% if not (go_module.isascii() and go_module.replace('/', '').replace('.', '').replace('-', '').replace('_', '').replace('~', '').isalnum()) or '.' not in go_module.split('/')[0] %]Use a module path like github.com/owner/repo: no spaces, and a host with a dot first[% endif %]
 
 # ---------------------------------------------------------------- computed (not asked)
 baseline:

@@ -14,7 +14,9 @@ set -euo pipefail
 OWNER="[[ github_owner ]]"
 REPO="[[ repo_name ]]"
 VISIBILITY="[[ visibility ]]"
-DESCRIPTION="[[ description | replace('"', '\\"') ]]"
+# Single-quoted, so a backtick or $ in the description stays text.
+# shellcheck disable=SC2016
+DESCRIPTION='[[ description | replace("'", "'\\''") ]]'
 ANSWERS="[[ _copier_conf.answers_file ]]"
 SETTINGS=.github/settings-requirements.json
 SECRETS=.github/secret-requirements.json
