@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Generate the template for several answer sets and check the output.
 #   ./scripts/test-template.sh [outdir]
+#   JOBS=<n>   how many answer sets to generate and verify at once (default 4)
 # Every answer set goes through skills/repo-new/scripts/verify-generated.sh, the same checker the skills
 # run on a real repo; this script adds only the assertions about the template itself.
 # Needs: uv, pnpm, node, git; cargo and go optional (Rust and Go checks are skipped without them);
@@ -9,6 +10,7 @@ set -euo pipefail
 
 TEMPLATE="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$(mktemp -d)}"
+JOBS="${JOBS:-4}"
 VERIFY="$TEMPLATE/skills/repo-new/scripts/verify-generated.sh"
 mkdir -p "$OUT"
 failed=() # answer sets and template assertions that failed
@@ -87,11 +89,8 @@ gen() { # dir, extra copier -d args... (REF=<tag> renders that template version 
   rm -rf "${OUT:?}/$dir"
   uvx copier copy --trust --defaults --quiet --vcs-ref "${REF:-HEAD}" \
     -d project_name="Demo App" -d author_name="Test Author" -d author_email="test@example.com" \
-    -d github_owner=example "$@" "$TEMPLATE" "$OUT/$dir" >"$OUT/.log" 2>&1 || { cat "$OUT/.log"; return 1; }
+    -d github_owner=example "$@" "$TEMPLATE" "$OUT/$dir" >"$OUT/.gen-$dir.log" 2>&1 || { cat "$OUT/.gen-$dir.log"; return 1; }
   git -C "$OUT/$dir" init -q -b main
-}
-verify() { # answer set: run the generated-repo checker on it (output kept in $OUT/<set>.verify.log)
-  bash "$VERIFY" "$(at "$1")" | tee "$OUT/$1.verify.log" || failed+=("$1 (verify-generated)")
 }
 ran() { # answer set, check lines...: verify ran each language-profile check and it passed (not skipped)
   local log; log="$(at "$1").verify.log"; shift
@@ -101,11 +100,26 @@ answer() { # answer set, question: the answer Copier recorded in .copier-answers
   sed -nE "s/^$2: '?([^']*)'?$/\1/p" "$(at "$1")/.copier-answers.yml"
 }
 
+# Generate each answer set and run the generated-repo checker on it, $JOBS at a time. Each writes to its own
+# directory and logs, printed in the table's order. Exit status: 0, 1 if verify failed, 3 if Copier did.
+generate_and_verify() { # row index
+  args_of "$1"
+  echo "==> ${SETS[$1]}:$(for a in "${args[@]}"; do [[ $a == -d ]] || printf ' %s' "$a"; done)"
+  gen "${SETS[$1]}" "${args[@]}" || return 3
+  bash "$VERIFY" "$OUT/${SETS[$1]}" >"$OUT/${SETS[$1]}.verify.log" 2>&1
+}
+pids=()
 for i in "${!SETS[@]}"; do
-  args_of "$i"
-  echo "==> ${SETS[i]}:$(for a in "${args[@]}"; do [[ $a == -d ]] || printf ' %s' "$a"; done)"
-  gen "${SETS[i]}" "${args[@]}"
-  verify "${SETS[i]}"
+  # Start row i once row i-JOBS is done: bash 3.2 can't wait for whichever finishes first.
+  if [[ $i -ge $JOBS ]]; then wait "${pids[i - JOBS]}" || true; fi
+  generate_and_verify "$i" >"$OUT/.set-$i.log" 2>&1 & pids+=($!)
+done
+for i in "${!SETS[@]}"; do
+  rc=0; wait "${pids[i]}" || rc=$?
+  cat "$OUT/.set-$i.log"
+  if [[ $rc != 0 && $rc != 1 ]]; then echo "answer set ${SETS[i]} was not generated (exit $rc)" >&2; wait; exit 1; fi
+  cat "$OUT/${SETS[i]}.verify.log"
+  [[ $rc = 0 ]] || failed+=("${SETS[i]} (verify-generated)")
 done
 
 # Assertions about the template itself, beyond what verify checks. Every answer set exists by now.
@@ -322,12 +336,10 @@ done
 # updated repo must match a fresh copy with the same answers, apart from lockfiles (written at copy
 # time) and _commit. PREV_TAG=<tag> starts from another tag.
 PREV_TAG="${PREV_TAG:-$(git -C "$TEMPLATE" describe --tags --abbrev=0 2>/dev/null || true)}"
-update_from_tag() { # name, copier -d args...
+update_from_tag() { # name, copier -d args...: fails if the updated repo differs from a fresh copy
   # A fresh copy of its own, since verify leaves caches and build output in the answer-set dirs.
   local name=$1 fresh="fresh-$1" dir="upd-$1"; shift
-  gen "$fresh" "$@"
-  REF="$PREV_TAG" gen "$dir" "$@"
-  check "$name: copier update from $PREV_TAG matches a fresh copy" sh -c "
+  gen "$fresh" "$@" && REF="$PREV_TAG" gen "$dir" "$@" && sh -c "
     cd \"$OUT/$dir\" && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm 'generated at $PREV_TAG' &&
     uv run --no-build --locked --project .github/tools copier update --trust --defaults --quiet --conflict inline --vcs-ref HEAD &&
     find \"$OUT/$fresh\" . -type d -empty -not -path '*/.git/*' -delete &&
@@ -338,7 +350,13 @@ if [[ -n "$PREV_TAG" ]]; then
   echo "==> copier update from $PREV_TAG, with the repo's own locked Copier"
   for i in "${!SETS[@]}"; do
     flagged "$i" update || continue
-    args_of "$i"; update_from_tag "${SETS[i]}" "${args[@]}"
+    args_of "$i"; rm -f "$OUT/.upd-$i.ok"
+    { update_from_tag "${SETS[i]}" "${args[@]}" && touch "$OUT/.upd-$i.ok"; } >"$OUT/.upd-$i.log" 2>&1 &
+  done
+  wait
+  for i in "${!SETS[@]}"; do
+    flagged "$i" update || continue
+    check "${SETS[i]}: copier update from $PREV_TAG matches a fresh copy" sh -c "cat \"$OUT/.upd-$i.log\"; [ -e \"$OUT/.upd-$i.ok\" ]"
   done
 else
   echo "==> SKIP copier update cases: no tag reachable from HEAD (fetch tags, or set PREV_TAG)"
