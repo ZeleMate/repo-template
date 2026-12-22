@@ -132,7 +132,7 @@ check "go: CI tests the floor ($(answer go go_version)) up to the newest known G
   grep -qF "go-versions: '$(ci_versions "$(answer go go_version)" "$GO_NEWEST")'" "$(at go)/.github/workflows/ci.yml"
 check "go: release binaries build with the newest known Go" grep -qF "go-version: \"$GO_NEWEST\"" "$(at go)/.github/workflows/release.yml"
 check "go: module at the root, root vX.Y.Z tags, 0.x bumps the minor on breaks" sh -c "cd \"$(at go)\" && head -1 go.mod | grep -qx 'module github.com/example/demo-app' && grep -q '\"include-component-in-tag\": false' release-please-config.json && ! grep -q tag-separator release-please-config.json && grep -q '\"bump-minor-pre-major\": true' release-please-config.json"
-check "go: sbom waits for publish-go; public releases attest and warm the proxy" sh -c "f=\"$(at go)/.github/workflows/release.yml\"; grep -q 'needs: \\[release-please, publish-go\\]' \"\$f\" && grep -q 'uses: actions/attest@' \"\$f\" && grep -q 'Warm the Go module proxy' \"\$f\""
+check "go: public releases attest and warm the proxy" sh -c "f=\"$(at go)/.github/workflows/release.yml\"; grep -q 'uses: actions/attest@' \"\$f\" && grep -q 'Warm the Go module proxy' \"\$f\""
 if command -v golangci-lint >/dev/null; then
   # verify-generated.sh and repo-lint both skip this hook, so its entry is only tested here.
   check "go: the golangci-lint-fmt hook runs" sh -c "cd \"$(at go)\" && git add -A && uv run --locked --no-build --project \"$CENTRAL_DIR/tools\" pre-commit run golangci-lint-fmt --all-files"
@@ -151,7 +151,6 @@ check "go-priv: one CI leg; no attestation or proxy warm in a private repo" sh -
   _ "$(at go-priv)/.github/workflows" "'$(ci_versions "$GO_NEWEST" "$GO_NEWEST")'"
 
 check "multi: the Go module path ends in /go, tagged go/vX.Y.Z" sh -c "cd \"$(at multi)\" && head -1 go/go.mod | grep -qx 'module github.com/example/demo-app/go' && python3 -c 'import json, sys; p = json.load(open(\"release-please-config.json\"))[\"packages\"]; g = p.pop(\"go\"); sys.exit(not (g[\"component\"] == \"go\" and g[\"tag-separator\"] == \"/\" and g[\"bump-minor-pre-major\"] and not any(\"bump-minor-pre-major\" in o or \"tag-separator\" in o for o in p.values())))'"
-check "multi: sbom waits for publish-go" sh -c "grep -q 'needs: \\[release-please, publish-go\\]' \"$(at multi)/.github/workflows/release.yml\""
 # A crate with no licence fails cargo deny, so a proprietary one names its licence and deny.toml
 # allows it for that crate only. (cargo deny itself runs only where cargo is installed.)
 check "multi: the proprietary Rust crate is licensed for cargo deny" sh -c "cd \"$(at multi)/rust\" && grep -qx 'license = \"LicenseRef-Proprietary\"' Cargo.toml && grep -qx 'crate = \"demo-app\"' deny.toml && grep -qx 'allow = \\[\"LicenseRef-Proprietary\"\\]' deny.toml && ! grep -q LicenseRef \"$(at rs)/deny.toml\" \"$(at rs)/Cargo.toml\""
@@ -201,6 +200,40 @@ check "nothing under .claude/agents (the eval sandbox blocks it)" sh -c "[ ! -e 
 check "release.yml requires RELEASE_PLEASE_TOKEN" sh -c "grep -q 'Require RELEASE_PLEASE_TOKEN' \"$(at cased)/.github/workflows/release.yml\" && ! grep -q 'RELEASE_PLEASE_TOKEN || github.token' \"$(at cased)/.github/workflows/release.yml\""
 check "release-please bumps uv.lock's own version" sh -c "grep -q \"@.name.value=='legalqa-v2'\" \"$(at cased)/release-please-config.json\" && grep -q \"@.name.value=='demo-app'\" \"$(at multi)/release-please-config.json\" && ! grep -q extra-files \"$(at ts)/release-please-config.json\""
 check "releases are drafted, then published after the SBOM is attached" sh -c "grep -q '\"draft\": true' \"$(at py)/release-please-config.json\" && grep -q '\"force-tag-creation\": true' \"$(at py)/release-please-config.json\" && grep -q 'gh release edit \"\$tag\" --draft=false' \"$(at py)/.github/workflows/release.yml\""
+# Who holds which credentials. Building runs dependencies' code, so no job that builds may also publish,
+# sign or write; and what a publishing job takes must come from a job it waits for.
+RELEASE_CHECK='
+import json, re, sys, yaml
+problems = []
+for path in sys.argv[1:]:
+    jobs = yaml.safe_load(open(path))["jobs"]
+    def say(text): problems.append(f"{path}: {text}")
+    def needs(job):
+        n = jobs[job].get("needs") or []
+        direct = [n] if isinstance(n, str) else n
+        return set(direct).union(*(needs(j) for j in direct)) if direct else set()
+    def artifacts(job, action):
+        return {s["with"]["name"] for s in jobs[job]["steps"] if action in s.get("uses", "")}
+    for name, job in jobs.items():
+        writes = "write" in job["permissions"].values()
+        runs = "\n".join(s.get("run", "") for s in job["steps"])
+        builds = re.search(r"\buv (build|run|sync)|\bpnpm\b|\bnpm (pack|install|ci|run)|\bgo (build|run|test|generate)|\bcargo (package|build|test)|\bcargo publish(?!.*--no-verify)", runs)
+        if writes and builds: say(f"{name} has write access and runs project code: {builds[0]}")
+        if writes and any("sbom-action" in s.get("uses", "") for s in job["steps"]): say(f"{name} has write access and runs the SBOM scanner")
+        if name.startswith("build-") and (job["permissions"] != {"contents": "read"} or "environment" in job or "secrets." in json.dumps(job)): say(f"{name} has credentials")
+        for a in artifacts(name, "download-artifact"):
+            if not any(a in artifacts(j, "upload-artifact") for j in needs(name)): say(f"{name} takes artifact {a} from no job it waits for")
+    if jobs["release-please"]["permissions"]: say("release-please needs no GITHUB_TOKEN permissions")
+    if "publish-go" in jobs and "publish-go" not in needs("publish-release"): say("the release is published without waiting for the Go binaries")
+sys.exit("\n".join(problems) or None)
+'
+releases=()
+for s in "${SETS[@]}"; do [[ ! -e "$(at "$s")/.github/workflows/release.yml" ]] || releases+=("$(at "$s")/.github/workflows/release.yml"); done
+check "release.yml: no job both runs project code and holds credentials (${#releases[@]} answer sets)" \
+  uv run --locked --no-build --project "$CENTRAL_DIR/tools" python -c "$RELEASE_CHECK" "${releases[@]}"
+# shellcheck disable=SC2016 # GitHub's expression
+check "evals: a pull request never gets the model API key" sh -c 'grep -F "secrets.EVAL_ANTHROPIC_API_KEY" "$1" | { ! grep -vF "github.event_name != '"'pull_request'"' && secrets.EVAL_ANTHROPIC_API_KEY"; }' _ "$(at py)/.github/workflows/evals.yml"
+check "dependabot automerge takes minor and patch updates only" grep -qF "contains(fromJSON('[\"version-update:semver-minor\", \"version-update:semver-patch\"]'), steps.metadata.outputs.update-type)" "$(at py)/.github/workflows/dependabot-automerge.yml"
 check "dependabot automerge uses a merge method the repo and its rulesets allow" sh -c "f=\"$(at py)/.github/workflows/dependabot-automerge.yml\"; grep -q 'rules/branches/\$BASE' \"\$f\" && grep -q 'gh pr merge --auto \"--\$method\"' \"\$f\" && ! grep -q -- '--squash' \"\$f\""
 # The list may be empty; an entry without an ignoreUntil would never be re-checked.
 check "TypeScript repos ship an osv-scanner accept list whose entries all expire" sh -c "for f in \"$(at ts)/osv-scanner.toml\" \"$(at multi)/typescript/osv-scanner.toml\"; do [ -f \"\$f\" ] && [ \"\$(grep -c '^\[\[IgnoredVulns\]\]' \"\$f\")\" = \"\$(grep -c '^ignoreUntil = ' \"\$f\")\" ] || exit 1; done; test ! -e \"$(at py)/osv-scanner.toml\""

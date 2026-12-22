@@ -166,7 +166,7 @@ _From [How do Go modules version and release from a subdirectory?](https://githu
   3. `gh release upload` into the draft release.
   4. Public repos only: warm the proxy with `GOPROXY=https://proxy.golang.org go list -m <module>@<version>`. Never in private repos, because the proxy can't fetch them, and the request would leak the module path.
 - **No GoReleaser.** Its open-source edition can't release from prefixed tags. The monorepo feature is Pro-only, and OSS fails to parse `go/vX.Y.Z` as semver. It would only fit single-language repos.
-- **`sbom` waits for it:** `needs: [release-please, publish-go]`, running unless `publish-go` failed. That keeps the draft-then-publish safeguard, so a failed Go build leaves the release as a draft. The extra `needs` is rendered only when Go is managed and `publishes` is set. The repo-wide SPDX SBOM covers the Go module; there's no SBOM per binary.
+- **`sbom` waits for it** (_since changed: `publish-release` does, see [ADR 0008](../adr/0008-build-and-publish-in-separate-jobs.md)_): `needs: [release-please, publish-go]`, running unless `publish-go` failed. That keeps the draft-then-publish safeguard, so a failed Go build leaves the release as a draft. The extra `needs` is rendered only when Go is managed and `publishes` is set. The repo-wide SPDX SBOM covers the Go module; there's no SBOM per binary.
 
 **v2 and later.** A breaking change at ≥1.0.0 makes release-please propose 2.0.0 and tag `go/v2.0.0` (or `v2.0.0`) while `go.mod` has no `/v2`. Go rejects that, and no release-please setting guards it. Instead:
 - The `go-major-version` hook (section 2) fails the merge gate on the bot's release PR before the tag exists.

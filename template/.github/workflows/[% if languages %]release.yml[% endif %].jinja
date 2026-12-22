@@ -6,8 +6,13 @@ name: Release
 # read/write). GITHUB_TOKEN can't do it: the bootstrap stops Actions from opening PRs. Even if it
 # could, CI on those PRs, ci-ok included, would wait until someone approves the runs.
 #
-# Releases are created as drafts (with their tag) and published by the sbom job once the SBOM
-# is attached: an immutable release can't take assets after it is published.
+# Releases are created as drafts (with their tag) and published by the publish-release job once the
+# SBOM is attached: an immutable release can't take assets after it is published.
+#
+# Building and publishing are separate jobs. Building runs the project's dependencies and build
+# scripts, so a build job can only read the repo. A job that can publish, sign or write to the repo
+# takes the built files from it and runs none of that code, so a compromised dependency can't take
+# its credentials.
 on:
   push:
     branches: [main]
@@ -22,10 +27,7 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+    permissions: {}  # the action uses RELEASE_PLEASE_TOKEN for everything
     outputs:
       any: ${{ steps.rp.outputs.releases_created }}
 [# Keyed by language id; release-please prefixes each output with the package folder. #]
@@ -51,20 +53,13 @@ jobs:
 [% if publishes %]
 [% if 'python' in languages %]
 
-  publish-python:
+  build-python:
     needs: release-please
     if: needs.release-please.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-[% if has_governance %]
-    environment: release
-[% endif %]
     permissions:
       contents: read
-      id-token: write
-[% if is_public %]
-      attestations: write
-[% endif %]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -74,30 +69,50 @@ jobs:
           enable-cache: false
       - run: uv build
         working-directory: [[ lang_dir.python ]]
-[% if is_public %]
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          subject-path: "[[ lang_dir.python ]]/dist/*"
-[% endif %]
-      # Trusted publishing (OIDC): register this repo + workflow as a trusted publisher on PyPI first.
-      # Produces PEP 740 attestations by default.
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
-        with:
-          packages-dir: [[ lang_dir.python ]]/dist/
-[% endif %]
-[% if 'typescript' in languages %]
+          name: python-dist
+          path: [[ lang_dir.python ]]/dist/
+          if-no-files-found: error
+          retention-days: 7
 
-  publish-npm:
-    needs: release-please
-    if: needs.release-please.outputs.typescript == 'true'
+  publish-python:
+    needs: build-python
     runs-on: ubuntu-latest
     timeout-minutes: 15
 [% if has_governance %]
     environment: release
 [% endif %]
     permissions:
-      contents: read
       id-token: write
+[% if is_public %]
+      attestations: write
+[% endif %]
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: python-dist
+          path: dist
+[% if is_public %]
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/*
+[% endif %]
+      # Trusted publishing (OIDC): register this repo + workflow as a trusted publisher on PyPI first.
+      # Produces PEP 740 attestations by default.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          packages-dir: dist/
+[% endif %]
+[% if 'typescript' in languages %]
+
+  build-npm:
+    needs: release-please
+    if: needs.release-please.outputs.typescript == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: [[ lang_dir.typescript ]]
@@ -111,11 +126,37 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "[[ node_version ]]"
-          registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
+      - run: mkdir "$RUNNER_TEMP/npm" && npm pack --pack-destination "$RUNNER_TEMP/npm"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/npm/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-npm:
+    needs: build-npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+[% if has_governance %]
+    environment: release
+[% endif %]
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: npm-package
+          path: npm
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "[[ node_version ]]"
+          registry-url: https://registry.npmjs.org
       # Trusted publishing (OIDC): configure this repo + workflow as a trusted publisher on npmjs.com first.
-      - run: npm publish --access public
+      # A tarball runs no package scripts. The ./ keeps npm from reading the path as a GitHub repo.
+      - run: npm publish ./npm/*.tgz --access public
 [% if not is_public %]
         env:
           NPM_CONFIG_PROVENANCE: "false"  # npm provenance is not supported from private repos
@@ -123,11 +164,28 @@ jobs:
 [% endif %]
 [% if 'rust' in languages %]
 
-  publish-crate:
+  # cargo publishes from the source, so this job only proves that the packaged crate builds.
+  build-crate:
     needs: release-please
     if: needs.release-please.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: [[ lang_dir.rust ]]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo package --locked
+
+  publish-crate:
+    needs: build-crate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
 [% if has_governance %]
     environment: release
 [% endif %]
@@ -145,7 +203,9 @@ jobs:
       # Trusted publishing (OIDC): configure the crate's trusted publisher on crates.io first.
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9  # v1.0.6
         id: auth
-      - run: cargo publish --locked
+      # --no-verify: build-crate built it. Building here would run every dependency's build script
+      # with the token in its environment.
+      - run: cargo publish --locked --no-verify
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 [% endif %]
@@ -153,21 +213,14 @@ jobs:
 [% from 'includes/languages.jinja' import newest with context %]
 
   # Go has no registry: the tag is the release, and proxy.golang.org fetches it on first use.
-  # This job adds cross-compiled binaries and SHA256SUMS to the draft release.
-  publish-go:
+  # These jobs add cross-compiled binaries and SHA256SUMS to the draft release.
+  build-go:
     needs: release-please
     if: needs.release-please.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-[% if has_governance %]
-    environment: release
-[% endif %]
     permissions:
-      contents: write  # gh release upload into the draft
-[% if is_public %]
-      id-token: write
-      attestations: write
-[% endif %]
+      contents: read
     defaults:
       run:
         working-directory: [[ lang_dir.go ]]
@@ -196,10 +249,37 @@ jobs:
               -o "dist/[[ project_slug ]]_${os}_${arch}${ext}" ./cmd/[[ project_slug ]]
           done
           (cd dist && sha256sum -- [[ project_slug ]]_* > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: go-dist
+          path: [[ lang_dir.go ]]/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-go:
+    needs: [release-please, build-go]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+[% if has_governance %]
+    environment: release
+[% endif %]
+    permissions:
+      contents: write  # gh release upload into the draft
+[% if is_public %]
+      id-token: write
+      attestations: write
+[% endif %]
+    env:
+      TAG: ${{ needs.release-please.outputs.go_tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: go-dist
+          path: dist
 [% if is_public %]
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
-          subject-checksums: [[ lang_dir.go ]]/dist/SHA256SUMS
+          subject-checksums: dist/SHA256SUMS
 [% endif %]
       - name: Upload to the draft release
         env:
@@ -219,18 +299,12 @@ jobs:
 [% endif %]
 
   sbom:
-[% if publishes and 'go' in languages %]
-    # Waits for the Go binaries, so a failed Go build leaves the release a draft.
-    needs: [release-please, publish-go]
-    if: ${{ !cancelled() && needs.release-please.outputs.any == 'true' && needs.publish-go.result != 'failure' }}
-[% else %]
     needs: release-please
     if: needs.release-please.outputs.any == 'true'
-[% endif %]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -242,6 +316,31 @@ jobs:
           output-file: sbom.spdx.json
           upload-artifact: false
           upload-release-assets: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: sbom
+          path: sbom.spdx.json
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-release:
+[% if publishes and 'go' in languages %]
+    # When Go is released, its binaries must be attached first: if they aren't, the release stays a draft.
+    needs: [release-please, sbom, publish-go]
+    if: >-
+      ${{ !cancelled() && needs.sbom.result == 'success' &&
+      (needs.release-please.outputs.go != 'true' || needs.publish-go.result == 'success') }}
+[% else %]
+    needs: [release-please, sbom]
+[% endif %]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: sbom
       - name: Attach the SBOM, then publish the draft release(s)
         env:
           GH_TOKEN: ${{ github.token }}
