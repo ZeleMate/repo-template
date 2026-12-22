@@ -232,7 +232,9 @@ for s in "${SETS[@]}"; do [[ ! -e "$(at "$s")/.github/workflows/release.yml" ]] 
 check "release.yml: no job both runs project code and holds credentials (${#releases[@]} answer sets)" \
   uv run --locked --no-build --project "$CENTRAL_DIR/tools" python -c "$RELEASE_CHECK" "${releases[@]}"
 # shellcheck disable=SC2016 # GitHub's expression
-check "evals: a pull request never gets the model API key" sh -c 'grep -F "secrets.EVAL_ANTHROPIC_API_KEY" "$1" | { ! grep -vF "github.event_name != '"'pull_request'"' && secrets.EVAL_ANTHROPIC_API_KEY"; }' _ "$(at py)/.github/workflows/evals.yml"
+EVAL_KEY="\${{ github.event_name != 'pull_request' && secrets.EVAL_ANTHROPIC_API_KEY || '' }}"
+# shellcheck disable=SC2016 # $1 and $2 belong to the inner sh
+check "evals: a pull request never gets the model API key" sh -c '[ "$(grep -c "secrets\." "$1")" = 1 ] && grep -qF "ANTHROPIC_API_KEY: $2" "$1"' _ "$(at py)/.github/workflows/evals.yml" "$EVAL_KEY"
 check "dependabot automerge takes minor and patch updates only" grep -qF "contains(fromJSON('[\"version-update:semver-minor\", \"version-update:semver-patch\"]'), steps.metadata.outputs.update-type)" "$(at py)/.github/workflows/dependabot-automerge.yml"
 check "dependabot automerge uses a merge method the repo and its rulesets allow" sh -c "f=\"$(at py)/.github/workflows/dependabot-automerge.yml\"; grep -q 'rules/branches/\$BASE' \"\$f\" && grep -q 'gh pr merge --auto \"--\$method\"' \"\$f\" && ! grep -q -- '--squash' \"\$f\""
 # The list may be empty; an entry without an ignoreUntil would never be re-checked.

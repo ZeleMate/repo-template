@@ -155,7 +155,7 @@ _From [How do Go modules version and release from a subdirectory?](https://githu
 - `true`: binaries on the GitHub release, plus provenance attestations and a proxy warm in public repos. Agent projects in Go (MCP servers, CLIs) mostly ship as downloads.
 - No new Copier question.
 
-**The `publish-go` job** in `release.yml`:
+**The `publish-go` job** in `release.yml` (_since split: `build-go` builds with read-only access and `publish-go` attests and uploads, see [ADR 0008](../adr/0008-build-and-publish-in-separate-jobs.md)_):
 - **When:** `needs: release-please`, and it runs when the Go package released. `environment: release` where `has_governance`, like the other publish jobs.
 - **Permissions:** `contents: write`, to upload to the draft. In public repos also `id-token: write` and `attestations: write`.
 - **Build:** six targets (linux, darwin, windows × amd64, arm64), in one job that loops over them. Pure Go cross-compiles quickly, so there's no matrix. Flags: `CGO_ENABLED=0`, `-trimpath`, `-ldflags "-s -w -X main.version=<version>"`. The version is the tag without its `go/` prefix. It's stamped explicitly, because research couldn't confirm Go stamps the right version from a prefixed tag. The binaries are built with the newest known Go (`go.newest`) at its latest patch (`check-latest`), so they carry a current standard library; the floor in `go.mod` would pin an old patch.
@@ -302,9 +302,9 @@ _From [What do test-template.sh and verify-generated.sh check for Go?](https://g
 
 | Set | Answers | Template assertions |
 |---|---|---|
-| `go` | `languages=[go]`, public, `publishes=true`, `agentic=false` | `go-versions: '["1.26", "1.27"]'`; `module github.com/example/demo-app` at the root; root `vX.Y.Z` tags and `bump-minor-pre-major` on the Go package; `sbom` needs `publish-go`; attestation and proxy-warm steps present |
+| `go` | `languages=[go]`, public, `publishes=true`, `agentic=false` | `go-versions: '["1.26", "1.27"]'`; `module github.com/example/demo-app` at the root; root `vX.Y.Z` tags and `bump-minor-pre-major` on the Go package; `publish-release` needs `publish-go`; attestation and proxy-warm steps present |
 | `go-priv` | `languages=[go]`, private, `agentic=true`, `go_version=1.27` | `go-versions: '["1.27"]'`; no attestation or proxy-warm steps; the mock evals pass next to Go (through verify) |
-| `multi` (existing) | gains `go`: `python, typescript, rust, go` | `go_module` ends in `/go`; the Go package has `component: go` and `tag-separator: "/"`; `bump-minor-pre-major` on the Go package only; `sbom` needs both publish jobs |
+| `multi` (existing) | gains `go`: `python, typescript, rust, go` | `go_module` ends in `/go`; the Go package has `component: go` and `tag-separator: "/"`; `bump-minor-pre-major` on the Go package only; `publish-release` needs `publish-go` |
 
 Also in `test-template.sh`:
 - `go` and `go-priv` join the secret-requirements loop.
