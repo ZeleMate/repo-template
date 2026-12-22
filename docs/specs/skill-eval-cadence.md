@@ -13,20 +13,21 @@ Out of scope:
 - Generated repos' own app evals (Inspect AI, `evals.yml`).
 - New eval cases, and a suite for `repo-template-maintain`.
 
-**Status (2026-12-08):** built, with the daily schedule. The first scheduled run still has to be checked (build step 5). Three catch-ups were started by hand on 2026-12-08:
+**Status (2026-12-22):** built and live. Every step of the [build checklist](#build-checklist) is done. Three catch-ups were started by hand on 2026-12-08, and the first scheduled catch-up ran on 2026-12-09:
 
 | Run | On | Result | Cost |
 |---|---|---|---|
 | [First](https://github.com/ZeleMate/repo-template/actions/runs/48004792732) | v2.1.0 | All five cases were due and completed. `update-keeps-local-edits` dropped (`09-verified`, 2 of 3) and [an issue](https://github.com/ZeleMate/repo-template/issues/130) was opened | $1.15 |
 | [Second](https://github.com/ZeleMate/repo-template/actions/runs/48006488100) | v2.1.0 | Nothing was due | $0.00 |
 | [Third](https://github.com/ZeleMate/repo-template/actions/runs/48013789648) | v2.1.1 | All five cases were due and completed without a drop. It commented on the open issue | $1.08 |
+| [First scheduled](https://github.com/ZeleMate/repo-template/actions/runs/48350821358) | v2.1.1 | `update-keeps-local-edits` was due and passed on its first run with the updated `09-verified` wording | $0.17 |
 
 In these runs, the case had two copies of `verify-generated.sh`: the plugin's, and the old one in `template-mirror/`, a checkout of v1.3.0. The agent picked either. Since then, the mirror has no `skills/`, so only the plugin's is left.
 
 - In the first catch-up, the two runs that used the plugin's script failed `09-verified`, because it required the guard hook in a repo from before v2.1.0. The run that used the old script passed.
 - In the third, after the [fix](https://github.com/ZeleMate/repo-template/pull/131), one run used the plugin's script. The guard hook no longer failed there, and `09-verified` passed. The other two used the old script, so they say nothing about the fix.
 
-One of those two missed `09-verified`, with the judges split. In all six runs, pre-commit couldn't download its hooks in the eval sandbox, so the script ended with a failed check, and `09-verified` didn't say whether that counts. It now ignores that failure and no other ([skill-evals.md](skill-evals.md#where-it-runs-1)). No catch-up has run with the new wording yet.
+One of those two missed `09-verified`, with the judges split. In all six runs, pre-commit couldn't download its hooks in the eval sandbox, so the script ended with a failed check, and `09-verified` didn't say whether that counts. It now ignores that failure and no other ([skill-evals.md](skill-evals.md#where-it-runs-1)), and passed in the first scheduled catch-up on 2026-12-09.
 
 ## 1. What makes a case due
 
