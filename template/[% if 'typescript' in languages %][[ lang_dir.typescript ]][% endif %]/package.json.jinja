@@ -1,12 +1,12 @@
 {
   "name": "[[ project_slug ]]",
   "version": "0.1.0",
-  "description": "[[ description ]]",
+  "description": [[ description | to_json(ensure_ascii=False) ]],
 [% if not publishes %]
   "private": true,
 [% endif %]
   "license": "[[ license if is_oss else 'UNLICENSED' ]]",
-  "author": "[[ author_name ]]",
+  "author": [[ author_name | to_json(ensure_ascii=False) ]],
 [% if is_public %]
   "repository": {
     "type": "git",

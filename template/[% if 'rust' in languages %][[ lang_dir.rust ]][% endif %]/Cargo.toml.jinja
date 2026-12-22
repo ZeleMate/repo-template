@@ -3,7 +3,7 @@ name = "[[ project_slug ]]"
 version = "0.1.0"
 edition = "2024"
 rust-version = "[[ rust_msrv ]]"
-description = "[[ description ]]"
+description = [[ description | to_json(ensure_ascii=False) ]]
 [% if is_oss %]
 license = "[[ license ]]"
 [% else %]

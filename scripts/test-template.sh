@@ -215,6 +215,50 @@ if command -v shellcheck >/dev/null; then
 else
   echo "    skip shellcheck of the shipped scripts (shellcheck not installed)"
 fi
+# Free-text answers are data: quotes, backslashes, backticks and $( ) in them must reach the generated
+# files as written, never end a string early, and never run when bootstrap starts.
+echo "==> answers are data"
+# shellcheck disable=SC2016 # text, never expanded
+AWKWARD_DESC='Ada'\''s "quoted" tool: `touch pwned` & $(touch pwned) \ # é'
+AWKWARD_AUTHOR='Ada "Al" O'\''Neil \ Ünal'
+awkward() { # dir, extra copier args...: render without the lock steps; fails if Copier refuses an answer
+  local dir=$1; shift
+  rm -rf "${OUT:?}/$dir"
+  uvx copier copy --trust --defaults --quiet --skip-tasks --vcs-ref HEAD -d project_name="Demo App" \
+    -d author_name="$AWKWARD_AUTHOR" -d author_email="test@example.com" -d github_owner=example \
+    -d languages='[python, typescript, rust, go]' -d visibility=public "$@" "$TEMPLATE" "$OUT/$dir"
+}
+# shellcheck disable=SC2016 # the $DESCRIPTION is for the bash that Python starts
+AWKWARD_CHECK='
+import json, pathlib, subprocess, sys, tomllib
+d, desc, author = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+toml = lambda f: tomllib.loads((d / f).read_text())
+py, rs, ts = toml("python/pyproject.toml")["project"], toml("rust/Cargo.toml")["package"], json.loads((d / "typescript/package.json").read_text())
+line = next(l for l in (d / "scripts/bootstrap-github.sh").read_text().splitlines() if l.startswith("DESCRIPTION="))
+sh = subprocess.run(["bash", "-c", line + "\nprintf %s \"$DESCRIPTION\""], cwd=d, capture_output=True, text=True, check=True).stdout
+got = {"pyproject description": (py["description"], desc), "pyproject author": (py["authors"][0]["name"], author),
+       "Cargo.toml description": (rs["description"], desc), "package.json description": (ts["description"], desc),
+       "package.json author": (ts["author"], author), "bootstrap description": (sh, desc),
+       "REUSE.toml copyright": (toml("REUSE.toml")["annotations"][0]["SPDX-FileCopyrightText"], author)}
+problems = [f"{k}: {have!r}, want {want!r}" for k, (have, want) in got.items() if have != want]
+problems += ["the description ran as a command"] if (d / "pwned").exists() else []
+sys.exit("\n".join(problems) or None)
+'
+check "awkward: renders" awkward awkward -d description="$AWKWARD_DESC"
+check "awkward: quotes, backslashes and backticks arrive as written" uv run --no-project --python '>=3.11' python -c "$AWKWARD_CHECK" "$OUT/awkward" "$AWKWARD_DESC" "$AWKWARD_AUTHOR"
+if command -v shellcheck >/dev/null; then
+  check "awkward: shellcheck finds nothing in the bootstrap script" shellcheck "$OUT/awkward/scripts/bootstrap-github.sh"
+fi
+# Answers that would break a file, a path or a command are refused by name. In parallel: one Copier run each.
+REFUSED=('project_name=back\slash' 'project_slug=café' 'project_slug=-demo' 'package_name=3d_tool' 'author_email=not-an-address'
+  'github_owner=bad owner"' 'github_owner=-dash' 'go_module=github.com/example/demo"app' 'rust_toolchain=1.99"')
+refused() { # number, key=value: Copier fails, and its error names the question
+  local out rc=0; out=$(awkward "refused-$1" -d "$2" 2>&1) || rc=$?
+  [[ $rc != 0 && $out == *"question '${2%%=*}'"* ]] || { echo "rc=$rc: $out"; return 1; }
+}
+for i in "${!REFUSED[@]}"; do refused "$i" "${REFUSED[i]}" >"$OUT/.refused-$i" 2>&1 & done; wait
+for i in "${!REFUSED[@]}"; do check "refused: ${REFUSED[i]}" sh -c "cat \"$OUT/.refused-$i\"; [ ! -s \"$OUT/.refused-$i\" ]"; done
+
 # trim_blocks eats the newline after a block tag that ends a line of text; +%] keeps it.
 HEADINGS_CHECK='
 import pathlib, subprocess, sys
