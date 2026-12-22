@@ -25,9 +25,14 @@ updates:
       # Apart from `actions`, so a red central bump doesn't block unrelated updates.
       central-workflows:
         patterns: ["ZeleMate/workflows*"]
+[% if 'claude' in ai_reviewers %]
+      # Apart, because it never merges on its own (dependabot-automerge.yml).
+      claude-review:
+        patterns: ["anthropics/claude-code-action*"]
+[% endif %]
       actions:
         patterns: ["*"]
-        exclude-patterns: ["ZeleMate/workflows*"]
+        exclude-patterns: ["ZeleMate/workflows*"[% if 'claude' in ai_reviewers %], "anthropics/claude-code-action*"[% endif %]]
     ignore:
       # A major central release needs caller edits, so it arrives with a template update.
       - dependency-name: "ZeleMate/workflows*"
