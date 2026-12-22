@@ -30,7 +30,7 @@ The [`repo-template-maintain` skill](skills/repo-template-maintain/SKILL.md) has
 ## Test
 
 ```bash
-./scripts/test-template.sh
+./scripts/test-template.sh            # JOBS=2 for a small machine: 4 answer sets run at once by default
 ```
 
 It renders every answer set and runs `skills/repo-new/scripts/verify-generated.sh` on each: actionlint, zizmor, pre-commit, Semgrep, osv-scanner and the real toolchains, the same checker the skills use on real repos. CI runs it on every PR and weekly, with these:
