@@ -26,7 +26,6 @@ jobs:
     permissions:
       contents: read
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.EVAL_ANTHROPIC_API_KEY }}
       EVAL_MODEL: anthropic/claude-sonnet-5-5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -36,6 +35,8 @@ jobs:
       - name: Run evals
         env:
           EVENT: ${{ github.event_name }}
+          # Empty on a PR, whose code this step runs: only main's code, or a manual run's, gets the key.
+          ANTHROPIC_API_KEY: ${{ github.event_name != 'pull_request' && secrets.EVAL_ANTHROPIC_API_KEY || '' }}
         run: |
           if [ "$EVENT" = "pull_request" ] || [ -z "$ANTHROPIC_API_KEY" ]; then
             uv run --locked evals/run.py --mock
