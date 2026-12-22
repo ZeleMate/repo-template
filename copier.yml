@@ -19,7 +19,7 @@ project_name:
   type: str
   help: Human-readable project name
   validator: >-
-    [% if not project_name.strip() %]Required[% elif project_name.splitlines() | length > 1 or '\\' in project_name %]Use one line, without backslashes[% endif %]
+    [% if not project_name.strip() %]Required[% elif project_name.splitlines() | length > 1 or '\\' in project_name or '"""' in project_name %]Use one line, without backslashes or triple quotes[% endif %]
 
 project_slug:
   type: str
