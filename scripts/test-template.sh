@@ -369,6 +369,7 @@ deny gh api -X POST repos/o/r/releases
 deny gh api --method PATCH repos/o/r/releases/1
 deny gh api repos/o/r/releases -f tag_name=v1
 deny gh api --input body.json repos/o/r/releases
+deny gh api repositories/123/releases -f tag_name=v1
 deny gh api -H 'Accept: x' /repos/o/r/releases --raw-field=tag_name=v1
 pass gh api -X GET repos/o/r/releases -f per_page=5
 pass gh api repos/o/r/issues/1/comments -f body='see https://github.com/o/r/releases'
