@@ -34,6 +34,19 @@ updates:
         update-types: ["version-update:semver-major"]
     commit-message:
       prefix: ci
+
+  # Moves each hook's rev in .pre-commit-config.yaml: the commit SHA and its `# frozen:` comment.
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      pre-commit-hooks:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
 [% from 'includes/languages.jinja' import managed with context %]
 [% for l in managed.values() %]
 

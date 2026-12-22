@@ -11,12 +11,17 @@ cd "$ROOT" || exit 2
 # gh prints the error body on stdout when a call fails, so capture before printing.
 latest() {
   local out
-  if out=$(gh api "repos/$1/releases/latest" --jq .tag_name 2>/dev/null) && [[ -n "$out" ]]; then echo "$out"
+  # A moving tag such as v1 says nothing about the newest version, so then look through the tags.
+  if out=$(gh api "repos/$1/releases/latest" --jq .tag_name 2>/dev/null) && [[ "$out" == *.*.* ]]; then echo "$out"
+  elif out=$(git ls-remote --tags --refs "https://github.com/$1" 2>/dev/null | sed 's|.*refs/tags/||' \
+    | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1) && [[ -n "$out" ]]; then echo "$out"
   elif out=$(gh api "repos/$1/tags" --jq '.[0].name' 2>/dev/null) && [[ -n "$out" ]]; then echo "$out"
   else echo "?"; fi
 }
 row() { # kind, name, current, latest, where
-  local flag=""; [[ "${3#v}" != "${4#v}" ]] && [[ "$4" != "?" ]] && [[ "$4" != "-" ]] && flag="  <- update"
+  # Flagged only when the latest is higher: a project may tag a version without making a release of it.
+  local flag=""
+  [[ "$4" != "?" && "$4" != "-" && "$(printf '%s\n%s\n' "${3#v}" "${4#v}" | sort -V | tail -1)" != "${3#v}" ]] && flag="  <- update"
   printf '%-8s %-44s %-12s %-12s %s%s\n' "$1" "$2" "$3" "$4" "$5" "$flag"
 }
 printf '%-8s %-44s %-12s %-12s %s\n' KIND NAME CURRENT LATEST "FILES"

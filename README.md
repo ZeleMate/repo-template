@@ -98,7 +98,7 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | Dependency vulns | OSV-Scanner (checksum-verified binary) + Dependabot alerts; `cargo deny` for Rust; govulncheck for Go | Snyk / Socket free tiers |
 | Malicious packages | Dependabot malware alerts (manual toggle) + install cooldowns | Socket GitHub App |
 | Secrets | Gitleaks (pre-commit + full-history CI scan); GitHub push protection on public repos | TruffleHog, GitGuardian |
-| Dependency updates | Dependabot, grouped weekly, 7-day cooldown (14 for majors) | Renovate (`minimumReleaseAge`) |
+| Dependency updates | Dependabot for packages, actions and pre-commit hooks, grouped weekly, 7-day cooldown (14 for package majors) | Renovate (`minimumReleaseAge`) |
 | Releases | release-please from Conventional Commit PR titles; SBOM (SPDX) attached | changesets for pnpm monorepos |
 | Publishing | Built in jobs with no credentials, published by jobs that run no project code ([ADR 0008](docs/adr/0008-build-and-publish-in-separate-jobs.md)). OIDC trusted publishing: PyPI (PEP 740 attestations), npm (provenance on public), crates.io. Go: the tag is the release; binaries with `SHA256SUMS` (and attestations on public) on the GitHub release | None |
 | AI review | Claude Code Action (runs on your Claude subscription; posts with the job's own token, so no Claude GitHub App) and/or CodeRabbit (free on public repos) | GitHub Copilot code review (enable via ruleset; billed per review); Qodo PR-Agent (MIT, your own API key) |
@@ -109,7 +109,7 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | TypeScript | pnpm (7-day `minimumReleaseAge`, `trustPolicy`), type-aware Oxlint with the typescript-eslint strict rules ([ADR 0007](docs/adr/0007-oxlint-as-the-default-typescript-linter.md)), Prettier, Vitest + fast-check | ESLint + typescript-eslint strict (`ts_linter: eslint`) |
 | Rust | pinned `rust-toolchain.toml`, clippy `-D warnings`, nextest, cargo-deny, proptest, `unsafe` forbidden | None |
 | Go | every minor from `go.mod`'s floor to the newest, golangci-lint v2 (standard + gosec, errorlint), `go test -race`, native fuzz tests, govulncheck | GoReleaser (single-language repos only) |
-| Coverage | 80% overall (Badge silver), **90% on changed lines** in PRs (diff-cover) | Codecov |
+| Coverage | 80% overall for Python and TypeScript (Badge silver); **90% on changed lines** in PRs (diff-cover) for those and Go. Rust has no coverage check yet | Codecov |
 | Docs | MADR ADRs (incl. the solo-review exception), threat model, SECURITY.md (OpenSSF template), Code of Conduct (open licences), dependency and secrets policy, SLOs, runbooks | None |
 
 ### Why some tools are opt-in rather than default
