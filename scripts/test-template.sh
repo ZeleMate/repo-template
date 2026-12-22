@@ -191,7 +191,8 @@ for path in sys.argv[1:]:
     assert not others, f"{path}: @types/node ignored in {others}"
 ' "$(at ts)/.github/dependabot.yml" "$(at multi)/.github/dependabot.yml"
 
-check "no duplicate dependabot entry for a managed ecosystem" sh -c "[ \"\$(grep -c 'directory: /\$' \"$(at py-extra)/.github/dependabot.yml\")\" = 3 ]"
+check "no duplicate dependabot entry for a managed ecosystem" sh -c "[ \"\$(grep -c 'directory: /\$' \"$(at py-extra)/.github/dependabot.yml\")\" = 4 ]"
+for s in "${SETS[@]}"; do check "$s: dependabot moves the pre-commit hook pins" grep -q 'package-ecosystem: pre-commit' "$(at "$s")/.github/dependabot.yml"; done
 check "ci-local.yml is never overwritten" sh -c "cd \"$(at py-extra)\" && echo '# mine' >> .github/workflows/ci-local.yml && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm init && uvx copier recopy --trust --defaults --quiet --vcs-ref HEAD --overwrite . >/dev/null 2>&1; grep -q '# mine' .github/workflows/ci-local.yml"
 
 check "repo_name keeps the GitHub name; slug stays lowercase" sh -c "cd \"$(at cased)\" && grep -qx 'REPO=\"LegalQA_v2\"' scripts/bootstrap-github.sh && grep -q 'example/LegalQA_v2/security' .github/ISSUE_TEMPLATE/config.yml && grep -qx 'name = \"legalqa-v2\"' pyproject.toml"

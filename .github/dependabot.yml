@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # This repo's own workflow. Pins inside template/ are .jinja files Dependabot can't read:
+  # This repo's own workflows. Pins inside template/ are .jinja files Dependabot can't read:
   # refresh those with the repo-template-maintain skill.
   - package-ecosystem: github-actions
     directory: /
@@ -10,6 +10,19 @@ updates:
       default-days: 7
     groups:
       actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  # The hooks in .pre-commit-config.yaml. The template's own (.pre-commit-config.yaml.jinja) move by hand.
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      pre-commit-hooks:
         patterns: ["*"]
     commit-message:
       prefix: ci

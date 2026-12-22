@@ -33,7 +33,7 @@ Repo-wide hooks: `uvx pre-commit run --all-files` (or `prek run --all-files`).
 - Commits and PR titles follow Conventional Commits 1.0 (`feat:`, `fix:`, `chore:`, `feat!:` for breaking). PRs are squash-merged, so the PR title becomes the commit and drives the version bump.
 - Keep PRs small and focused on one change. Link the issue or ADR the change implements.
 - Record architecture decisions as MADR files in `docs/decisions/NNNN-title.md`.
-- New behaviour needs tests.[% if not baseline %] Changed lines need at least 90% coverage (enforced in CI).[% endif +%]
+- New behaviour needs tests.[% if languages and languages != ['rust'] %] Changed lines need at least 90% coverage (enforced in CI[% if 'rust' in languages %], except for Rust[% endif %]).[% endif +%]
 
 ## Dependencies
 
