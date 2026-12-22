@@ -71,12 +71,14 @@ writes_are() { # expected writes, one JSON line each
   diff <(printf '%s\n' "$1" | sed '/^$/d') <(jq -c . "$LOG") || { echo "--- writes differ (< want, > made)"; return 1; }
 }
 
-echo "==> render: public publishing Python; private Free; private Pro; private Free baseline"
+echo "==> render: public publishing Python; private Free; private Pro; private Free baseline; public multi-language; public baseline"
 gen pub -d languages='[python]' -d visibility=public -d publishes=true -d agentic=false
 gen priv -d languages='[python]' -d visibility=private -d publishes=true -d agentic=false
 gen pro -d languages='[python]' -d visibility=private -d github_plan=pro -d publishes=true -d agentic=false
 gen base -d languages='[]' -d visibility=private -d agentic=false
-for d in pub priv pro base; do
+gen multi -d languages='[python, typescript, go]' -d visibility=public -d go_module=github.com/example/demo-app/go -d agentic=false
+gen pubbase -d languages='[]' -d visibility=public -d agentic=false
+for d in pub priv pro base multi pubbase; do
   check "$d: bootstrap parses" bash -n "$OUT/$d/scripts/bootstrap-github.sh"
   check "$d: settings requirements are valid JSON" jq -e '.settings | length > 0' "$OUT/$d/.github/settings-requirements.json"
   if command -v shellcheck >/dev/null; then check "$d: shellcheck bootstrap" shellcheck "$OUT/$d/scripts/bootstrap-github.sh"; fi
@@ -221,6 +223,23 @@ t_apply_ruleset_drift() {
     && [[ "$(jq -c 'select(.endpoint == "repos/example/demo-app/rulesets/4101") | .body' "$LOG")" = "$(jq -c . "$OUT/pub/.github/rulesets/main.json")" ]]
 }
 check "a drifted ruleset is replaced with PUT, by id" t_apply_ruleset_drift
+
+# The release-tags ruleset covers the tags release-please will create, as its config names them.
+t_release_tags() {
+  local d want got gh
+  for d in pub pro multi; do
+    want=$(jq -r '."include-component-in-tag" as $c | .packages[] | "refs/tags/\(if $c then .component + (."tag-separator" // "-") else "" end)v*.*.*"' "$OUT/$d/release-please-config.json" | sort)
+    got=$(jq -r '.settings[] | select(.key.name == "release-tags") | .body.conditions.ref_name.include[]' "$OUT/$d/.github/settings-requirements.json" | sort)
+    [[ -n "$want" && "$got" = "$want" ]] || { printf '%s: want:\n%s\ngot:\n%s\n' "$d" "$want" "$got"; return 1; }
+  done
+  for d in priv base pubbase; do
+    ! jq -e '.settings[] | select(.key.name == "release-tags")' "$OUT/$d/.github/settings-requirements.json" || return 1
+  done
+  gh=$(state tag-drift repos/example/demo-app/rulesets/4102 '.rules |= map(select(.type != "deletion"))')
+  gh_run "$gh" "$OUT/pub" --check
+  rc_is 1 && drift_count 1 && has 'DRIFT rules lacks {"type":"deletion"}'
+}
+check "release tags are locked under the names release-please gives them, where rulesets work" t_release_tags
 
 t_apply_private() {
   local gh; gh=$(state private repos/example/demo-app '.visibility = "private" | .private = true')

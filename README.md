@@ -123,6 +123,7 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | | Public (Free) | Private (Free) | Private (Pro) |
 |---|---|---|---|
 | Ruleset enforcing `ci-ok` | ✓ | ✗ (documented gap) | ✓ |
+| Ruleset locking release tags | ✓ | ✗ (documented gap) | ✓ |
 | CodeQL / secret scanning / PVR | ✓ | ✗, so OSS tools in CI | ✗, so OSS tools in CI |
 | Artifact attestations, npm provenance | ✓ | ✗ | ✗ |
 | Dependabot alerts + updates | ✓ | ✓ | ✓ |
