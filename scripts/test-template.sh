@@ -11,6 +11,7 @@ set -euo pipefail
 TEMPLATE="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$(mktemp -d)}"
 JOBS="${JOBS:-4}"
+[[ $JOBS =~ ^[1-9][0-9]*$ ]] || { echo "JOBS must be a whole number of at least 1, not '$JOBS'" >&2; exit 2; }
 VERIFY="$TEMPLATE/skills/repo-new/scripts/verify-generated.sh"
 mkdir -p "$OUT"
 failed=() # answer sets and template assertions that failed
@@ -101,7 +102,7 @@ answer() { # answer set, question: the answer Copier recorded in .copier-answers
 }
 
 # Generate each answer set and run the generated-repo checker on it, $JOBS at a time. Each writes to its own
-# directory and logs, printed in the table's order. Exit status: 0, 1 if verify failed, 3 if Copier did.
+# directory and logs, printed in the table's order. Exit status: 3 if Copier failed, else verify's own (0, 1 or 2).
 generate_and_verify() { # row index
   args_of "$1"
   echo "==> ${SETS[$1]}:$(for a in "${args[@]}"; do [[ $a == -d ]] || printf ' %s' "$a"; done)"
@@ -117,7 +118,7 @@ done
 for i in "${!SETS[@]}"; do
   rc=0; wait "${pids[i]}" || rc=$?
   cat "$OUT/.set-$i.log"
-  if [[ $rc != 0 && $rc != 1 ]]; then echo "answer set ${SETS[i]} was not generated (exit $rc)" >&2; wait; exit 1; fi
+  if [[ $rc = 3 ]]; then echo "answer set ${SETS[i]} was not generated" >&2; wait; exit 1; fi
   cat "$OUT/${SETS[i]}.verify.log"
   [[ $rc = 0 ]] || failed+=("${SETS[i]} (verify-generated)")
 done
