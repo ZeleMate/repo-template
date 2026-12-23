@@ -128,7 +128,7 @@ It reads the same for `ask`. Each pattern is matched with bash's `[[ $cmd == $pa
 
 Words are joined back with single spaces and without quotes, so `git -C . push origin '+main'` becomes `git push origin +main`.
 
-**A check of its own, applied to every part:** `gh api` with a method of `POST`, `PATCH`, `PUT` or `DELETE` (after step 7) and a word containing `/releases` is denied. It does the same as the denied `gh release create` and `gh release upload`. Release reads pass.
+**A check of its own, applied to every part:** `gh api` with a method of `POST`, `PATCH`, `PUT` or `DELETE` (after step 7) and a word containing `/releases` is denied. It does the same as the denied `gh release create` and `gh release upload`. Release reads pass. With fields (`-f`, `-F`, `--field`, `--raw-field`, `--input`) and no method, `gh api` sends a `POST`, so that is denied too when the endpoint contains `/releases`; only the endpoint counts there, so a comment that links to a release passes.
 
 **What it returns:**
 - **Deny:** exit 2. Stderr gets one line, which Claude sees: `guard: "<normalized>" (from "<original part>") matches deny rule Bash(<pattern>)`, or `… is a gh api write to releases`.
@@ -205,6 +205,7 @@ _From [How is the guard hook written, and how does test-template.sh test it?](ht
 | `gh api repos/o/r --method delete` | deny | method case, after the path |
 | `gh api -X POST repos/o/r/releases` | deny | the script's own releases check |
 | `gh api --method PATCH repos/o/r/releases/1` | deny | as above |
+| `gh api repos/o/r/releases -f tag_name=v1` | deny | as above: fields without a method are a `POST` |
 | `gh -R o/r pr merge 5` | ask | gh global option before an ask rule |
 | `git -C . push origin main` | ask | git global option before an ask rule |
 | `git -C . status` | pass | normal worktree use |
