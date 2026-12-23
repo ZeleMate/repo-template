@@ -28,7 +28,7 @@ One reusable workflow per concern, all under `ZeleMate/workflows/.github/workflo
 | `repo-lint.yml` | `ci.yml.jinja` job `repo-lint` (pre-commit) |
 | `python.yml` | `ci.yml.jinja` job `python` (version matrix, type check, diff-cover) |
 | `typescript.yml` | `ci.yml.jinja` job `typescript` (incl. diff-cover) |
-| `rust.yml` | `ci.yml.jinja` job `rust` (incl. `cargo deny`) |
+| `rust.yml` | `ci.yml.jinja` job `rust` (incl. `cargo deny`; diff-cover added in central `v2.0.0`) |
 | `go.yml` | nothing: added with Go in central `v1.1.0` ([spec](go.md), [ADR 0004](../adr/0004-add-go-as-a-managed-language-ahead-of-demand.md)) |
 | `security.yml` | `security.yml.jinja` jobs `sast`, `dependencies`, `secrets` |
 
@@ -190,4 +190,4 @@ Two repos were adopted at template v0.3.0 and updated to v0.4.2: `forge-lab` and
 7. Generate a test repo, and confirm the merge gate goes green on a normal PR and on a Dependabot PR, and that `job.workflow_sha` matches the pin. **Partly done**, in the private repo `ZeleMate/template-smoke-test` (Python and TypeScript):
    - The merge gate is green on a push and on a normal PR, with changed-line coverage running in both languages.
    - `job.workflow_sha` equals the pin: the self-checkout fetched `95244ca`, the SHA in the caller.
-   - **Not covered:** a Dependabot PR and the automerge workflow (the test repo is private on Free, which gets no automerge workflow), and `rust.yml` called from another repo.
+   - **Not covered:** a Dependabot PR and the automerge workflow (the test repo is private on Free, which gets no automerge workflow). _Added later (2026-12-22): `rust.yml` called from another repo (root layout, cross-repo self-checkout, and 90% changed-line coverage) was live-checked on `ZeleMate/rust-cov-live-check` ahead of central `v2.0.0`._
