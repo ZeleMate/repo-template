@@ -109,7 +109,7 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | TypeScript | pnpm (7-day `minimumReleaseAge`, `trustPolicy`), type-aware Oxlint with the typescript-eslint strict rules ([ADR 0007](docs/adr/0007-oxlint-as-the-default-typescript-linter.md)), Prettier, Vitest + fast-check | ESLint + typescript-eslint strict (`ts_linter: eslint`) |
 | Rust | pinned `rust-toolchain.toml`, clippy `-D warnings`, nextest, cargo-deny, proptest, `unsafe` forbidden | None |
 | Go | every minor from `go.mod`'s floor to the newest, golangci-lint v2 (standard + gosec, errorlint), `go test -race`, native fuzz tests, govulncheck | GoReleaser (single-language repos only) |
-| Coverage | 80% overall for Python and TypeScript (Badge silver); **90% on changed lines** in PRs (diff-cover) for those and Go. Rust has no coverage check yet | Codecov |
+| Coverage | 80% overall for Python and TypeScript (Badge silver); **90% on changed lines** in PRs (diff-cover) for all four managed languages | Codecov |
 | Docs | MADR ADRs (incl. the solo-review exception), threat model, SECURITY.md (OpenSSF template), Code of Conduct (open licences), dependency and secrets policy, SLOs, runbooks | None |
 
 ### Why some tools are opt-in rather than default
