@@ -101,5 +101,5 @@ A settings requirement whose live value can't be read, usually for lack of admin
 _Avoid_: unknown drift, failed check
 
 **Guard**:
-A permission rule or hook in a generated repo's Claude Code config that stops, or asks before, an agent action and says why; a guardrail against honest mistakes, not a security boundary.
+A permission rule in a generated repo's Claude Code config that stops, or asks before, reading or editing a file; a guardrail against honest mistakes, not a security boundary. Shell commands have no guards: the coding agent's own permission mode decides those.
 _Avoid_: security hook, sandbox, policy (the boundary is the GitHub settings and registry credentials)

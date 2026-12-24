@@ -232,7 +232,7 @@ _From [What do the generated docs and agent rules say for Go?](https://github.co
 
 **Unchanged:** `REVIEW.md`, `docs/THREAT_MODEL.md` and `docs/agent-policy.md` stay language-neutral. Races and unhandled errors are already on the rubric, and errcheck catches ignored `error` values.
 
-**Agent permissions** (`.claude/settings.json`): `Bash(gh release upload *)` joins the deny list, for every repo, next to `gh release create`. A Go release is a tag (`git push` already asks) plus uploaded binaries.
+**Agent permissions** (`.claude/settings.json`): `Bash(gh release upload *)` joins the deny list, for every repo, next to `gh release create`. A Go release is a tag (`git push` already asks) plus uploaded binaries. _Changed later: generated repos have no rules for shell commands ([guard-hooks.md](guard-hooks.md))._
 
 ## 6. Evals
 
