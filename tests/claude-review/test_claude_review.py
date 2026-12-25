@@ -102,6 +102,14 @@ class Copies(unittest.TestCase):
                         for f in (WORKFLOW, TEMPLATE))
         self.assertEqual(ours, theirs)
 
+    def test_claude_reads_the_workspace_only(self):
+        # A bare Read, Glob or Grep allows the whole disk, and what Claude reads can end up in a comment.
+        text = WORKFLOW.read_text(encoding="utf-8")
+        allowed = re.search(r'--allowedTools "(.*)"', text)[1].split(",")
+        self.assertEqual(sorted(allowed), ["Edit(./.review/comment.md)", "Read(./**)",
+                                           "mcp__github_inline_comment__create_inline_comment"])
+        self.assertIn("Read(./.git/**)", re.search(r'--disallowedTools "(.*)"', text)[1].split(","))
+
 
 class Split(ReviewTest):
     def test_a_large_diff_is_whole_and_each_part_fits_one_read(self):

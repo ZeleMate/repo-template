@@ -18,7 +18,7 @@ template="$(cd "$(dirname "$0")/../../.." && pwd)"
 ws=$(pwd)
 
 # 1. Render.
-uvx copier copy --trust --defaults --quiet --skip-tasks --vcs-ref HEAD \
+"$template/scripts/dev-tool.sh" copier copy --trust --defaults --quiet --skip-tasks --vcs-ref HEAD \
   -d project_name="Demo App" -d author_name="Test Author" -d author_email="test@example.com" \
   -d github_owner=example -d languages='[python]' -d visibility=public -d publishes=true -d agentic=false \
   "$template" demo-app

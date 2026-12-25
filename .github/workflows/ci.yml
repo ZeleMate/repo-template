@@ -78,7 +78,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/osv-scanner"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Lint this repo (pre-commit)
-        run: uvx --no-build pre-commit@4.7.0 run --all-files --show-diff-on-failure
+        run: ./scripts/dev-tool.sh pre-commit run --all-files --show-diff-on-failure
       - name: Action pins are commits matching their version comments
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,6 +91,8 @@ jobs:
         run: python3 tests/eval-catch-up/test_catch_up.py
       - name: The Claude review's diff parts and its check that all of them were read
         run: python3 tests/claude-review/test_claude_review.py
+      - name: Tool pins agree, and evals run the pinned Copier without a GitHub token
+        run: python3 tests/template/test_tools.py
       - name: Render every answer set and check the output
         run: ./scripts/test-template.sh
       - name: Skill scripts (shellcheck)

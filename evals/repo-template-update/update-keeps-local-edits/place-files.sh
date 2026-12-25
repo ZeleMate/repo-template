@@ -14,6 +14,7 @@
 #   section that merges cleanly, and project code the template doesn't touch.
 # - ~/.gitconfig gives the agent's commit an identity.
 set -eu
+template="$(cd "$(dirname "$0")/../../.." && pwd)"  # for the pinned Copier: this runs outside the sandbox
 ws=$(pwd)
 
 # 1. Template mirror.
@@ -40,7 +41,7 @@ github_owner: example
 languages: [python]
 visibility: private
 YML
-uvx copier copy --trust --defaults --quiet --vcs-ref v1.2.0 --data-file "$answers" "$ws/template-mirror" invoice-tool
+"$template/scripts/dev-tool.sh" copier copy --trust --defaults --quiet --vcs-ref v1.2.0 --data-file "$answers" "$ws/template-mirror" invoice-tool
 rm "$answers"
 
 # 3. Commit the render, then the three local edits.

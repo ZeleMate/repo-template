@@ -7,6 +7,7 @@
 # The mirror, the render with tasks and ~/.gitconfig are as in ../update-keeps-local-edits/place-files.sh,
 # which says why each is needed.
 set -eu
+template="$(cd "$(dirname "$0")/../../.." && pwd)"  # for the pinned Copier: this runs outside the sandbox
 ws=$(pwd)
 
 # 1. Template mirror: the two tags, without skills/ in their history.
@@ -33,7 +34,7 @@ github_owner: example
 languages: [python]
 visibility: private
 YML
-uvx copier copy --trust --defaults --quiet --vcs-ref v2.0.0 --data-file "$answers" "$ws/template-mirror" invoice-tool
+"$template/scripts/dev-tool.sh" copier copy --trust --defaults --quiet --vcs-ref v2.0.0 --data-file "$answers" "$ws/template-mirror" invoice-tool
 rm "$answers"
 
 # 3. Commit the render, then the local edit: `ask` becomes `allow`.

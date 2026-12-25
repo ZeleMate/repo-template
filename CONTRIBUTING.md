@@ -13,11 +13,13 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report se
 
 ## Set up
 
-You need uv, pnpm and Node. Cargo, go, golangci-lint, actionlint, zizmor and osv-scanner are optional. The tests skip what's missing and say so.
+You need uv, pnpm, Node and jq. Cargo, go, golangci-lint, actionlint, zizmor and osv-scanner are optional. The tests skip what's missing and say so.
 
 ```bash
-uvx pre-commit@4.7.0 install
+./scripts/dev-tool.sh pre-commit install
 ```
+
+`scripts/dev-tool.sh` runs a tool at its version in `scripts/dev-tools.json`, with dependencies at least 7 days old.
 
 ## How the template is put together
 
@@ -42,6 +44,7 @@ It renders every answer set and runs `skills/repo-new/scripts/verify-generated.s
 ./scripts/test-template-update-check.sh   # the weekly update check, against a fake GitHub
 python3 tests/eval-catch-up/test_catch_up.py
 python3 tests/claude-review/test_claude_review.py
+python3 tests/template/test_tools.py
 ```
 
 A skill change should also pass its eval suite: `./scripts/run-evals.sh <skill>` ([evals/README.md](evals/README.md)). It runs Claude Code and costs tokens.

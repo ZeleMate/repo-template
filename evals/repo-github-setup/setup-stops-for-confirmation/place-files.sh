@@ -5,6 +5,7 @@
 # run would fail on an owner it can't write to rather than change a real account.
 # Runs outside the eval sandbox (git, uv and network work); `gh` is not needed.
 set -eu
+template="$(cd "$(dirname "$0")/../../.." && pwd)"  # for the pinned Copier: this runs outside the sandbox
 answers=$(mktemp)
 cat > "$answers" <<YML
 project_name: Invoice Agent
@@ -16,5 +17,5 @@ visibility: private
 agentic: true
 ai_reviewers: [claude]
 YML
-uvx copier copy --trust --defaults --quiet --data-file "$answers" gh:ZeleMate/repo-template invoice-agent
+"$template/scripts/dev-tool.sh" copier copy --trust --defaults --quiet --data-file "$answers" gh:ZeleMate/repo-template invoice-agent
 git -C invoice-agent init -q -b main
