@@ -36,7 +36,10 @@ fi
 command -v zizmor >/dev/null && check "zizmor" zizmor --offline --min-severity medium "$REPO/.github/workflows"
 [[ -f "$REPO/scripts/bootstrap-github.sh" ]] && check "bootstrap syntax" bash -n "$REPO/scripts/bootstrap-github.sh"
 check "json valid" sh -c "for f in \"$REPO\"/.claude/settings.json \"$REPO\"/.github/rulesets/main.json \"$REPO\"/.github/settings-requirements.json \"$REPO\"/.github/secret-requirements.json \"$REPO\"/release-please-config.json \"$REPO\"/.release-please-manifest.json; do [ -f \"\$f\" ] || continue; python3 -m json.tool \"\$f\" >/dev/null || exit 1; done"
-[[ -f "$REPO/.github/tools/pyproject.toml" ]] && check "ci tools lock" uv lock --check --project "$REPO/.github/tools"
+# Copier's lock; .github/tools is where it was up to template v2.3.0.
+for tools in .copier .github/tools; do
+  [[ -f "$REPO/$tools/pyproject.toml" ]] && check "$tools lock" uv lock --check --project "$REPO/$tools"
+done
 
 # CI runs pre-commit, the merge-gate check and Semgrep from the central workflow repo's hash-locked
 # tools, at the SHA ci.yml pins. CENTRAL_DIR=<clone> reuses a clone (test-template.sh passes its own).

@@ -270,12 +270,22 @@ _skip_if_exists:
 # ---------------------------------------------------------------- post-generation (local only)
 _tasks:
   - command: chmod +x scripts/bootstrap-github.sh .claude/hooks/format.sh
-  - command: uv lock --project .github/tools
+  - command: uv lock --project .copier
     when: "[[ _copier_operation == 'copy' ]]"
   # Each managed language's lock step (includes/languages.json), in its folder.
   - command: >-
       [% from 'includes/languages.jinja' import managed with context %][% for l in managed.values() %](cd '[[ l.dir ]]' && if command -v [[ l.toolchain ]] >/dev/null; then [[ l.lock ]]; else echo '[[ l.toolchain ]] not found: run [[ l.lock ]] in [[ l.dir ]] later'; fi) && [% endfor %]true
     when: "[[ _copier_operation == 'copy' and languages ]]"
+
+# Copier's lock was in .github/tools until ADR 0010. An update moves the template's files, but not
+# uv.lock, which a task writes. So carry the lock over, with its versions. The old .venv stays: Copier
+# may be running from it.
+_migrations:
+  - command: >-
+      if [ ! -f .copier/uv.lock ]; then
+      if [ -f .github/tools/uv.lock ]; then mv .github/tools/uv.lock .copier/uv.lock; fi &&
+      uv lock --project .copier; fi
+    when: "[[ _stage == 'after' ]]"
 
 _message_after_copy: |
   Generated [[ project_name ]].

@@ -69,10 +69,10 @@ V240=$'v2.4.0: a fourth thing\n\nAction needed: set the `EXAMPLE_TOKEN` secret (
 echo "==> render a repo with the shipped script and Copier's lock"
 uvx copier copy --trust --defaults --quiet --skip-tasks --vcs-ref HEAD -d project_name="Demo App" -d author_name="Test Author" \
   -d author_email="test@example.com" -d github_owner=example -d languages='[]' -d agentic=false "$TEMPLATE" "$OUT/rendered" --overwrite
-rm -rf "$OUT/base"; mkdir -p "$OUT/base/.github" "$OUT/base/scripts"
-cp -R "$OUT/rendered/.github/tools" "$OUT/base/.github/tools"
+rm -rf "$OUT/base"; mkdir -p "$OUT/base/scripts"
+cp -R "$OUT/rendered/.copier" "$OUT/base/.copier"
 cp "$OUT/rendered/scripts/template-update-check.sh" "$OUT/base/scripts/"
-uv lock --quiet --project "$OUT/base/.github/tools"
+uv lock --quiet --project "$OUT/base/.copier"
 
 t_workflow() {
   grep -qx ' *run: bash scripts/template-update-check.sh' "$OUT/rendered/.github/workflows/template-update.yml"
@@ -115,7 +115,7 @@ This repo is on template v2.2.0. The newest release is v2.4.0.
 - v2.4.0: set the `EXAMPLE_TOKEN` secret (docs/SETUP.md).
 
 To update, use the `repo-template-update` skill, or run
-`uv run --no-build --project .github/tools copier update --trust`, review the diff and open a PR.
+`uv run --no-build --project .copier copier update --trust`, review the diff and open a PR.
 
 ## v2.4.0: a fourth thing
 
