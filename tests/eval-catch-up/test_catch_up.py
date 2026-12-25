@@ -473,6 +473,25 @@ class Run(RunCase):
             (UPDATE, "repeats"): result(UPDATE, [[], []])}))
         self.assertEqual(self.calls, [(UPDATE, "first", 5.0), (UPDATE, "repeats", 4.75)])
 
+    def test_a_file_the_agent_did_not_write_is_a_miss(self):
+        """Run 51563600331 (2026-12-24): the agent stopped to ask a question, so ci-local.yml was never there."""
+        path = "acme-utils/.github/workflows/ci-local.yml"
+        first = result(ADOPT, [["06-pins-actions"]])
+        grader = next(g for g in first["cases"][0]["arms"]["with"][0]["graders"] if g["name"] == "06-pins-actions")
+        grader["explanation"] = (f'grader threw: case "adopt-poetry-library" grader focus file "{path}": '
+                                 f'path "{path}" does not exist')
+        plan = make_plan(ADOPT)
+        self.assertTrue(self.run_plan(plan, {(ADOPT, "first"): first, (ADOPT, "repeats"): result(ADOPT, [[], []])}))
+        self.assertEqual([name for _, name, _ in self.calls], ["first", "repeats"])
+        summary, red, _ = self.report(plan)
+        self.assertIn("A miss that didn't repeat", summary)
+        self.assertFalse(red)
+
+    def test_a_check_that_threw_for_another_reason_breaks_the_run(self):
+        first = result(ADOPT, [["06-pins-actions"]])
+        first["cases"][0]["arms"]["with"][0]["graders"][0]["explanation"] = "grader threw: judge call failed: 529 Overloaded"
+        self.assertFalse(self.run_plan(make_plan(ADOPT), {(ADOPT, "first"): first}))
+
     def test_the_reserve(self):
         results = {(c, "first"): result(c, cost=0.10) for c in (UPDATE, ADOPT)}
         self.assertTrue(self.run_plan(make_plan(UPDATE, ADOPT, left=0.34), results))

@@ -57,7 +57,7 @@ A case stops being due after a **complete** run on a `main` commit that includes
 A run of a case is complete when all of these hold for its with-plugin arm:
 - It has as many runs as were asked for: one in a catch-up's first call, two in its repeats, and the `runs` input in a suite run by hand, which `run.json` records. `runsPerCase` doesn't say this: it is the case's default and ignores `--runs`. It is 3 in all 25 artifacts up to 2026-12-06, including those with one run per arm.
 - No run has an `error` or `skippedPaidGraders: true`.
-- No grader's explanation starts with `grader threw:`, which is how a failed judge call shows up.
+- No grader's explanation starts with `grader threw:`, which is how a failed judge call shows up. One such text is an ordinary failed check instead: `grader focus file "…": path "…" does not exist`, which a `file` check gives when the agent didn't write the file. Like any miss, it gets its two repeats.
 - In a catch-up, the two repeats (section 3) also finished, if the first run needed them.
 
 A catch-up's complete run counts only once its `report` job has **reported** the case: opened or commented on its issue, or found that it needs neither. Otherwise a drop could go unseen when the run is cancelled or a GitHub call fails, because the case would no longer be due. An unreported case runs again in the next catch-up.

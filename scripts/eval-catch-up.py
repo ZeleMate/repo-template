@@ -32,6 +32,8 @@ RESERVE = 0.35  # per run: the dearest with-plugin run so far cost $0.29
 OVERDUE = timedelta(days=7)
 RUNS = {"first": 1, "repeats": 2}  # runs per call, by the directory the call writes to
 ALLOWANCE = re.compile(r"hit your (weekly|session) limit")  # free text, not a code
+# A `file` check on a file the agent didn't write. That is a failed check, not a broken run.
+MISSING_FILE = re.compile(r'grader focus file "([^"]+)": path "\1" does not exist$')
 NOT_A_SUITE = {"sandbox-probe"}
 REPORTED = Path("reported.json")  # `report` writes it in the working directory: the cases it reported
 ISSUE_AUTHOR = "github-actions[bot]"
@@ -111,7 +113,7 @@ class Run:
     cost: float
     failed: list  # names of the checks that failed
     checks: list  # names of all checks with a verdict
-    problems: list  # a run error, or a judge call that failed
+    problems: list  # a run error, or a check that couldn't be made, such as a failed judge call
     skipped_judges: bool
 
 
@@ -131,7 +133,8 @@ def number(value):
 
 def parse_run(raw):
     graders = raw["graders"]
-    threw = [str(g["explanation"]) for g in graders if str(g.get("explanation", "")).startswith("grader threw:")]
+    threw = [text for g in graders if (text := str(g.get("explanation", ""))).startswith("grader threw:")
+             and not MISSING_FILE.search(text)]
     return Run(score=number(raw["score"]), cost=number(raw["costUsd"]),
                failed=[str(g["name"]) for g in graders if g["passed"] is not True],
                checks=[str(g["name"]) for g in graders],
