@@ -13,13 +13,15 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report se
 
 ## Set up
 
-You need uv, pnpm, Node and jq. Cargo, go, golangci-lint, actionlint, zizmor and osv-scanner are optional. The tests skip what's missing and say so.
+You need Git, Python 3.10+, uv, pnpm, Node and jq. Cargo, go, golangci-lint, actionlint, zizmor and osv-scanner are optional. The tests skip what's missing and say so.
 
 ```bash
 ./scripts/dev-tool.sh pre-commit install
 ```
 
-`scripts/dev-tool.sh` runs a tool at its version in `scripts/dev-tools.json`, with dependencies at least 7 days old.
+The hooks lint and format this repo's Python with Ruff (`ruff.toml`).
+
+Use `./scripts/dev-tool.sh` to run a tool from `scripts/dev-tools.json`. These pins cover Copier for test generation and recopy, pre-commit for this repo, and PyYAML for reading the template configuration. CI checks the Copier and PyYAML pins against the standalone skills. Each generated repo uses its own locked Copier for upgrades.
 
 ## How the template is put together
 
@@ -32,22 +34,35 @@ The [`repo-template-maintain` skill](skills/repo-template-maintain/SKILL.md) has
 ## Test
 
 ```bash
-./scripts/test-template.sh            # JOBS=2 for a small machine: 4 answer sets run at once by default
+./scripts/test.sh                  # every quick test at once, offline: start here
+./scripts/test-template.sh         # JOBS=2 for a small machine: 4 answer sets run at once by default
+./scripts/test-compatibility.sh    # the current plugin against older generated repos
+./scripts/check-action-pins.sh     # every action pin is a commit that matches its version comment (needs gh)
 ```
 
-It renders every answer set and runs `skills/repo-new/scripts/verify-generated.sh` on each: actionlint, zizmor, pre-commit, Semgrep, osv-scanner and the real toolchains, the same checker the skills use on real repos. CI runs it on every PR and weekly, with these:
+`test.sh` runs the Python and shell tests under `tests/`, the bootstrap and update-check suites, and shellcheck. Give it a word to run fewer: `./scripts/test.sh verify` for a verifier change, `./scripts/test.sh pins` for the action pins. A new `tests/<area>/test_<name>.py` or `.sh` needs no registration.
 
-```bash
-./scripts/check-action-pins.sh            # every action pinned to a commit that matches its version comment
-./scripts/check-central-pins.sh           # every central workflow call pins one SHA
-./scripts/test-github-settings.sh         # bootstrap's apply, dry run and check, against recorded API responses
-./scripts/test-template-update-check.sh   # the weekly update check, against a fake GitHub
-python3 tests/eval-catch-up/test_catch_up.py
-python3 tests/claude-review/test_claude_review.py
-python3 tests/template/test_tools.py
-```
+`test-template.sh` renders every answer set and runs `skills/repo-new/scripts/verify-generated.sh` on each: actionlint, zizmor, pre-commit, Semgrep, osv-scanner and the real toolchains, the same checker the skills use on real repos. CI runs all four on every PR and weekly.
+
+The verifier tests exercise the same shell entry point as the skills, with temporary repos and local stand-ins for the central tools. The implementation in `skills/repo-new/scripts/verify_generated.py` validates the answers and language profiles before running their commands. Keep language-specific checks in `includes/languages.json`. Pre-commit uses a temporary Git index to include untracked files without changing what the user has staged. Hooks can still edit working files.
 
 A skill change should also pass its eval suite: `./scripts/run-evals.sh <skill>` ([evals/README.md](evals/README.md)). It runs Claude Code and costs tokens.
+
+### Compatibility policy
+
+The current plugin must verify a generated Python repo from the newest reachable template release. The suite also exercises a baseline repo from the preceding release. Each uses the central workflow pin recorded in its caller workflow. To reuse a local central checkout when both pins match, set `RELEASE_CENTRAL_DIR` to a clone at that commit.
+
+The upgrade tests keep edits to the local CI workflow, README and a repo-owned file. A separate migration starts at v0.5.0, before `repo_name` and `extra_ecosystems`, and checks that a custom package name survives while new questions get their defaults. These are representative checks. They do not promise every plugin feature works against every historical release.
+
+Fetch tags and full history for compatibility tests. Forks without the relevant releases skip those checks. Copier includes uncommitted changes, but renders them from a temporary commit. Commit first, or use a disposable clone, for the check that an upgrade reaches `HEAD` exactly.
+
+### Where to put a check
+
+- Add an `answer_set` row in `scripts/test-template.sh` to exercise a new branch. That script runs Copier, the verifier and the probes that modify a generated repo. `tests/template/runner.sh` handles the arguments and parallel jobs. The coverage check reads the saved answers and requires every choice, both values of booleans, and both sides of conditional questions and file names. A nested condition needs both outcomes with its parent present. This measures individual branches, without requiring every combination or testing each inline Jinja expression.
+- Put read-only assertions about generated files in `tests/template/check_rendered.py`. It runs once per answer set, before the probes. `tests/template/check_answers.py` checks free-text escaping.
+- A test that needs a rendered repo calls `gen` from `tests/template/generate.sh`.
+- Put GitHub settings validation and comparison in `includes/github-settings.jq`. Copier embeds it in the standalone bootstrap script. Test API behavior against the recordings in `tests/github-settings/`.
+- The eval workflow calls `scripts/eval-catch-up.py`. Its implementation lives in `scripts/skill_evals/`. Test scheduling, result interpretation and reporting with `tests/eval-catch-up/test_catch_up.py` without spending Claude usage or writing issues.
 
 ## Things that must move together
 
@@ -55,7 +70,7 @@ A skill change should also pass its eval suite: `./scripts/run-evals.sh <skill>`
 - **Free text from an answer** (a name, a description) is data. Write it into TOML and JSON with `[[ x | to_json(ensure_ascii=False) ]]`, into bash in single quotes, and give the question a `validator` for what can't be escaped. The "answers are data" section of `test-template.sh` tests both.
 - **A new secret** is one entry in `includes/secrets.jinja`. SETUP.md, secrets.md, the bootstrap script and `.github/secret-requirements.json` are rendered from it, and `test-template.sh` fails if a workflow reads a secret that isn't listed.
 - **A new GitHub setting** is one entry in `template/.github/settings-requirements.json.jinja`, plus its line in `template/docs/SETUP.md.jinja`. A new kind of entry needs a test in `tests/github-settings/`.
-- **Pinned versions.** Action SHAs, hook revs and tool versions live in the template files. Resolve an action's tag with `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`. For an annotated tag, the `git/refs/tags` lookup gives the tag object's SHA, which `uses:` can't run. Dependabot keeps them current in generated repos; the template itself gets a pin refresh each quarter.
+- **Pinned versions.** `skills/repo-template-maintain/scripts/action_pins.py` supplies the action inventory for listing, checking and updating pins. Write each external `uses:` on its own line with the full commit SHA and an exact version comment. Action SHAs, hook revs and tool versions live in the template files. Resolve an action's tag with `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`. For an annotated tag, the `git/refs/tags` lookup gives the tag object's SHA, which `uses:` can't run. Dependabot keeps them current in generated repos; the template itself gets a pin refresh each quarter.
 - **Central workflows.** CI and security jobs live in [`ZeleMate/workflows`](https://github.com/ZeleMate/workflows). A change to them is made there and released there, then the template's pin moves with `./scripts/bump-central-pin.sh vX.Y.Z`.
 - **Skills.** Bump `version` in `.claude-plugin/plugin.json` when a skill changes. A plugin change gets no template tag, so a skill must work with the newest tagged template.
 

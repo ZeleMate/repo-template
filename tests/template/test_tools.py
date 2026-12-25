@@ -15,7 +15,7 @@ def version(value):
 class Tools(unittest.TestCase):
     def test_pins(self):
         pins = json.loads((ROOT / "scripts/dev-tools.json").read_text())
-        for tool in ("copier", "pre-commit"):
+        for tool in ("copier", "pre-commit", "pyyaml"):
             self.assertRegex(pins[tool], r"^\d+\.\d+\.\d+$")
         for skill in ("repo-new", "repo-adopt", "repo-template-update"):
             with self.subTest(skill=skill):
@@ -24,6 +24,12 @@ class Tools(unittest.TestCase):
                 self.assertEqual(
                     set(commands), {f'uvx --no-build --exclude-newer "7 days" copier@{pins["copier"]}'}
                 )
+
+        # Installed skills work independently of the template development checkout.
+        for script in ("repo-new/scripts/verify-generated.sh", "repo-template-maintain/scripts/list-pins.sh"):
+            with self.subTest(script=script):
+                text = (ROOT / "skills" / script).read_text()
+                self.assertIn(f"--from pyyaml=={pins['pyyaml']} python", text)
 
         project = (ROOT / "template/.copier/pyproject.toml.jinja").read_text()
         floor = re.search(r'"copier>=([\d.]+)"', project)[1]

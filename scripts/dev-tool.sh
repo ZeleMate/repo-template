@@ -6,4 +6,5 @@ set -euo pipefail
 tool=${1:?usage: dev-tool.sh <tool> [args...]}; shift
 version=$(jq -er --arg tool "$tool" '.[$tool] | strings | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' \
   "$(dirname "$0")/dev-tools.json") || { echo "Missing or invalid pin for $tool" >&2; exit 2; }
+if [[ $tool = pyyaml ]]; then exec uvx --no-build --exclude-newer "7 days" --from "pyyaml==$version" python "$@"; fi
 exec uvx --no-build --exclude-newer "7 days" "$tool@$version" "$@"

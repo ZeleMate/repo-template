@@ -6,7 +6,7 @@ This spec covers what makes a case due, when the catch-up runs, how the weekly c
 
 It comes from the map [Skill evals run when the skills change](https://github.com/ZeleMate/repo-template/issues/115). Each section names the closed tickets it comes from. A point marked _Settled in this spec_ is one the tickets left open. The research is in [skill-eval-cost-and-noise.md](../research/skill-eval-cost-and-noise.md) and [skill-eval-spend-ceiling.md](../research/skill-eval-spend-ceiling.md).
 
-There is no ADR, because the policy is one workflow, one table and one script, and is easy to change.
+The workflow uses one trigger table and one command-line entry point. The modules in `scripts/skill_evals/` separate planning, execution and reporting. They share the limits in `policy.py` and the result interpretation in `results.py`.
 
 Out of scope:
 - Gating merges on eval scores: too noisy at a few runs per case with LLM judges.
@@ -39,7 +39,7 @@ The catch-up tracks each **case**, because one trigger affects a single case. A 
 |---|---|
 | `skills/<s>/**`, for the four skills with a suite | suite `<s>` |
 | `evals/<s>/**`, for the same four | suite `<s>` |
-| `skills/repo-new/scripts/verify-generated.sh` | `repo-new`, `repo-adopt`, `repo-template-update` |
+| `skills/repo-new/scripts/**` | `repo-new`, `repo-adopt`, `repo-template-update` |
 | `skills/repo-new/references/**` | `repo-new`, `repo-adopt` |
 | `template/**`, `copier.yml`, `includes/**` | case `audit-finds-drift`, the only one that renders `HEAD` |
 | `tests/github-settings/**` | case `audit-finds-drift` |

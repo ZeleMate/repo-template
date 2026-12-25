@@ -8,7 +8,6 @@ by one that records the calls. results/ holds real results, cut down to the fiel
 """
 import contextlib
 import copy
-import importlib.util
 import io
 import json
 import os
@@ -23,10 +22,8 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parent.parent
-spec = importlib.util.spec_from_file_location("catch_up", CHECKOUT / "scripts" / "eval-catch-up.py")
-cu = importlib.util.module_from_spec(spec)
-sys.modules["catch_up"] = cu
-spec.loader.exec_module(cu)
+sys.path.insert(0, str(CHECKOUT / "scripts"))
+from skill_evals import cli, planning, policy, report, results, runner
 
 NOW = datetime(2026, 12, 20, 3, 17, tzinfo=timezone.utc)
 VERSION = "2.1.302"  # the version the recorded results ran on
@@ -57,7 +54,7 @@ def result(case, misses=((),), cost=0.10, **top):
     for missed in misses:
         r = copy.deepcopy(run)
         r["graders"] = [{"name": n, "passed": n not in missed, "explanation": "(cut)"}
-                        for n in sorted(cu.checks_of(CHECKOUT, case))]
+                        for n in sorted(results.checks_of(CHECKOUT, case))]
         r["costUsd"] = cost
         r["score"] = 1.0 if not missed else 0.5
         runs.append(r)
@@ -85,7 +82,7 @@ def part(raw):
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "aggregate-result.json"
         path.write_text(json.dumps(raw))
-        return next(iter(cu.read_result(path)[1].values()))
+        return next(iter(results.read_result(path)[1].values()))
 
 
 class Case(unittest.TestCase):
@@ -127,7 +124,7 @@ class PlanCase(Case):
         return self.git("rev-parse", "HEAD")
 
     def write_version(self, version):
-        f = self.repo / cu.WORKFLOW
+        f = self.repo / planning.WORKFLOW
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(f'env:\n  CLAUDE_CODE_VERSION: "{version}"\n')
 
@@ -159,7 +156,7 @@ class PlanCase(Case):
 
     def plan(self, version=VERSION, scheduled=True):
         (self.past / "runs.json").write_text(json.dumps(self.runs))
-        return cu.make_plan(self.repo, self.past, version, scheduled, NOW)
+        return planning.make_plan(self.repo, self.past, version, scheduled, NOW)
 
     def due(self, **kw):
         return {d["case"] for d in self.plan(**kw)["due"]}
@@ -169,10 +166,10 @@ class TriggerTable(unittest.TestCase):
     """The real evals/triggers.json."""
 
     def setUp(self):
-        self.triggers = cu.load_triggers(CHECKOUT)  # exits if a pattern matches no case
+        self.triggers = planning.load_triggers(CHECKOUT, planning.all_cases(CHECKOUT))  # exits if a pattern matches no case
 
     def assert_due(self, path, *cases):
-        self.assertEqual(cu.cases_for(path, self.triggers), set(cases), path)
+        self.assertEqual(planning.cases_for(path, self.triggers), set(cases), path)
 
     def test_skill_and_suite_rows(self):
         for suite, cases in {"repo-adopt": [ADOPT], "repo-github-setup": [AUDIT, SETUP], "repo-new": [NEW],
@@ -182,6 +179,7 @@ class TriggerTable(unittest.TestCase):
 
     def test_files_that_match_two_rows(self):
         self.assert_due("skills/repo-new/scripts/verify-generated.sh", NEW, ADOPT, RULE, UPDATE)
+        self.assert_due("skills/repo-new/scripts/verify_generated.py", NEW, ADOPT, RULE, UPDATE)
         self.assert_due("skills/repo-new/references/answers.md", NEW, ADOPT)
 
     def test_template_and_recordings_make_one_case_due(self):
@@ -192,7 +190,7 @@ class TriggerTable(unittest.TestCase):
     def test_paths_that_make_nothing_due(self):
         for path in ("skills/repo-template-maintain/SKILL.md", "docs/specs/skill-evals.md", "evals/README.md",
                      "evals/triggers.json", "evals/sandbox-probe/sandbox-probe/prompt.md", "scripts/run-evals.sh",
-                     "tests/eval-catch-up/test_catch_up.py", cu.WORKFLOW, "copier.yml.bak", "skills/repo-new-x/a"):
+                     "tests/eval-catch-up/test_catch_up.py", planning.WORKFLOW, "copier.yml.bak", "skills/repo-new-x/a"):
             self.assert_due(path)
 
     def test_tag_and_version_rows(self):
@@ -201,15 +199,15 @@ class TriggerTable(unittest.TestCase):
 
     def test_every_case_is_in_the_table_and_the_other_way_round(self):
         in_table = set().union(*(cases for _, cases in self.triggers["paths"]))
-        self.assertEqual(in_table, set(cu.all_cases(CHECKOUT)))
+        self.assertEqual(in_table, set(planning.all_cases(CHECKOUT)))
         self.assertEqual(in_table, ALL)
         with self.assertRaises(SystemExit):
-            cu.expand(["repo-gone/*"], cu.all_cases(CHECKOUT))
+            planning.expand(["repo-gone/*"], planning.all_cases(CHECKOUT))
 
     def test_the_workflow_pins_a_version_the_script_can_read(self):
-        text = (CHECKOUT / cu.WORKFLOW).read_text()
-        with mock.patch.object(cu, "git", return_value=text):
-            self.assertRegex(cu.pinned_version(CHECKOUT, "HEAD"), r"^\d+\.\d+\.\d+$")
+        text = (CHECKOUT / planning.WORKFLOW).read_text()
+        with mock.patch.object(planning, "git", return_value=text):
+            self.assertRegex(planning.pinned_version(CHECKOUT, "HEAD"), r"^\d+\.\d+\.\d+$")
 
 
 class Due(PlanCase):
@@ -236,6 +234,19 @@ class Due(PlanCase):
         for d in due:
             self.assertEqual(d["since"], ago(days=5).isoformat())
             self.assertEqual((d["commits"], d["record"]), ([second, first], self.base))
+
+    def test_shared_ranges_and_version_changes_are_read_once(self):
+        self.all_passed()
+        self.write_version("2.2.0")
+        sha = self.commit(ago(days=3), "skills/repo-adopt/a", "skills/repo-adopt/b")
+        with mock.patch.object(planning, "git", wraps=planning.git) as git:
+            due = self.plan(version="2.2.0")["due"]
+        commands = [call.args[1] for call in git.call_args_list]
+        self.assertEqual(commands.count("rev-list"), 1)
+        self.assertEqual(commands.count("show"), 1)
+        self.assertEqual(len(due), len(ALL))
+        for item in due:
+            self.assertEqual(item["commits"], [sha])
 
     def test_longest_due_first(self):
         self.all_passed()
@@ -268,7 +279,7 @@ class Due(PlanCase):
 
     def test_a_new_claude_code_version(self):
         self.all_passed()
-        self.commit(ago(days=6), cu.WORKFLOW)  # other workflow changes make nothing due
+        self.commit(ago(days=6), planning.WORKFLOW)  # other workflow changes make nothing due
         self.assertEqual(self.due(), set())
         self.write_version("2.2.0")
         sha = self.commit(ago(days=2))
@@ -285,7 +296,7 @@ class Complete(PlanCase):
         def state(name, asked_for, case=0):
             raw = recorded(name)
             raw["cases"] = [raw["cases"][case]]
-            return cu.classify(part(raw), asked_for)
+            return results.classify(part(raw), asked_for)
         self.assertEqual(state("update-1-run-pass", 1), "complete")
         self.assertEqual(state("github-setup-3-runs-one-miss", 3), "complete", "a low score is complete")
         self.assertEqual(state("new-3-runs-hit-allowance", 3), "allowance")
@@ -297,6 +308,12 @@ class Complete(PlanCase):
         self.assertEqual((raw["cases"][0]["runsPerCase"], len(raw["cases"][0]["arms"]["with"])), (3, 1))
         self.add_run({"repo-template-update": raw}, runs=1)
         self.assertEqual(self.due(), ALL - {UPDATE})
+
+    def test_an_extra_run_cannot_confirm_its_own_miss(self):
+        raw = result(UPDATE, [["09-verified"], ["09-verified"]])
+        self.assertEqual(results.classify(part(raw), 1), "broken")
+        self.add_run({"repo-template-update": raw}, runs=1)
+        self.assertIn(UPDATE, self.due())
 
     def test_three_runs_were_asked_for_and_fewer_finished(self):
         self.add_run({"repo-adopt": runs_of("adopt-3-runs-same-miss-twice", ADOPT, [0, 1])}, runs=3)
@@ -394,7 +411,7 @@ class Ceiling(PlanCase):
                      event="schedule", started=ago(days=1), reported=(),
                      calls={UPDATE: ["first", "repeats"], ADOPT: ["first"], NEW: ["first"]})
         # UPDATE's repeats left nothing (2 runs), ADOPT's file is unreadable and NEW left nothing (1 run each)
-        self.assertAlmostEqual(self.plan()["left"], 5 - 0.2 - 4 * cu.RESERVE, places=5)
+        self.assertAlmostEqual(self.plan()["left"], 5 - 0.2 - 4 * policy.RESERVE, places=5)
 
     def test_an_unreadable_list_of_calls_does_not_stop_the_plan(self):
         for text in ("{cut off", "[1]", '{"x": 1}', '{"x": [{}]}'):
@@ -427,7 +444,7 @@ class RunCase(Case):
                 (out / case / name / "aggregate-result.json").write_text(json.dumps(raw))
 
         with contextlib.redirect_stdout(io.StringIO()):
-            return cu.run_plan(CHECKOUT, plan, self.out, max_cost, call)
+            return runner.run_plan(CHECKOUT, plan, self.out, max_cost, call)
 
     def report(self, plan, evals_result="success", issues=(), now=NOW, fails=lambda data: False, earlier=()):
         """(summary, red, writes to GitHub). `fails`: whether GitHub refuses a write. `earlier`: reported before."""
@@ -441,13 +458,13 @@ class RunCase(Case):
             writes.append((args[0], data))
             return {}
 
-        seen = cu.read_outcomes(CHECKOUT, plan, self.out)
-        summary, red = cu.summarise(plan, seen, evals_result, now)
+        seen = results.read_outcomes(CHECKOUT, plan, self.out)
+        summary, red = report.summarise(plan, seen, evals_result, now)
         self.reported = self.tmp / "reported.json"
         self.reported.unlink(missing_ok=True)
-        with mock.patch.object(cu, "gh", gh), mock.patch.object(cu, "REPORTED", self.reported), \
+        with mock.patch.object(report, "gh", gh), mock.patch.object(report, "REPORTED", self.reported), \
                 contextlib.redirect_stdout(io.StringIO()):
-            self.unreported = cu.report_cases(plan, seen, set(earlier), ENV)
+            self.unreported = report.report_cases(plan, seen, set(earlier), ENV)
         return summary, red, writes
 
     def saved(self):
@@ -456,8 +473,8 @@ class RunCase(Case):
 
 class Run(RunCase):
     def test_the_command(self):
-        with mock.patch.object(cu.subprocess, "run") as run:
-            cu.run_evals(CHECKOUT, Path("/x"), ADOPT, "repeats", 1.5)
+        with mock.patch.object(runner.subprocess, "run") as run:
+            runner.run_evals(CHECKOUT, Path("/x"), ADOPT, "repeats", 1.5)
         self.assertEqual(run.call_args.args[0], [
             str(CHECKOUT / "scripts/run-evals.sh"), "repo-adopt", "--case", "adopt-poetry-library", "--runs", "2",
             "--ablation", "none", "--threshold", "0", "--no-publish", "--max-cost-usd", "1.5000",
@@ -582,7 +599,7 @@ class Drop(RunCase):
         plan = make_plan(case)
         self.run_plan(plan, {(case, "first"): runs_of(name, case, order[:1]),
                              (case, "repeats"): runs_of(name, case, order[1:])})
-        return cu.read_outcomes(CHECKOUT, plan, self.out)[case]
+        return results.read_outcomes(CHECKOUT, plan, self.out)[case]
 
     def test_one_miss_is_noise(self):
         seen = self.drop("github-setup-3-runs-one-miss", AUDIT)
@@ -649,7 +666,7 @@ class Report(RunCase):
     def two_drops(self):
         plan, miss = make_plan(UPDATE, ADOPT), {UPDATE: ["09-verified"], ADOPT: ["06-pins-actions"]}
         self.run_plan(plan, {(c, part_): result(c, [m] * n) for c, m in miss.items()
-                             for part_, n in cu.RUNS.items()})
+                             for part_, n in policy.RUNS.items()})
         return plan
 
     def test_a_failed_github_call_does_not_lose_the_other_cases(self):
@@ -684,12 +701,12 @@ class Report(RunCase):
                     "--earlier", str(self.tmp / "none")]
             self.reported.unlink(missing_ok=True)
             plan["due"] = [{**d, "since": datetime.now(timezone.utc).isoformat()} for d in plan["due"]]
-            with mock.patch.object(cu, "gh", gh), mock.patch.object(cu, "REPORTED", self.reported), \
+            with mock.patch.object(report, "gh", gh), mock.patch.object(report, "REPORTED", self.reported), \
                     mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(sys, "stdin", io.StringIO(json.dumps(plan))), \
                     mock.patch.dict(os.environ, {**ENV, "GITHUB_STEP_SUMMARY": str(summary)}), \
                     contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(cu.main(), code)
+                self.assertEqual(cli.main(), code)
             self.assertIn("**Drop**", summary.read_text())
             self.assertEqual("couldn't be reported" in summary.read_text(), fails)
             self.assertEqual(self.saved(), None if fails else [UPDATE, ADOPT])

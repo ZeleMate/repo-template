@@ -1,4 +1,5 @@
 {
   "copier": "9.19.1",
-  "pre-commit": "4.7.0"
+  "pre-commit": "4.7.0",
+  "pyyaml": "6.0.4"
 }
