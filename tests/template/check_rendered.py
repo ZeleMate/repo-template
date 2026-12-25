@@ -269,7 +269,8 @@ class Rendered(unittest.TestCase):
         public = self.answers["visibility"] == "public"
         publish = jobs["publish-go"]["steps"]
         self.assertEqual(any("actions/attest@" in step.get("uses", "") for step in publish), public)
-        self.assertEqual("proxy.golang.org" in json.dumps(publish), public)
+        proxies = [step["env"]["GOPROXY"] for step in publish if "GOPROXY" in step.get("env", {})]
+        self.assertEqual(proxies, ["https://proxy.golang.org"] if public else [])
 
     def test_typescript(self):
         folder = self.repo / self.folder("typescript")
