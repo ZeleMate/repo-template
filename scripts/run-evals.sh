@@ -8,7 +8,7 @@
 # (docs/research/eval-sandbox-git.md), so a case whose agent must run git is tagged ci-only and this
 # script refuses its suite on macOS. EVALS_ALLOW_CI_ONLY=1 runs it anyway: for a probe of the sandbox,
 # or once an upstream fix lets git work.
-# repo-github-setup's scaffold calls `gh api user`, so GH_TOKEN is passed from gh's login.
+# No case needs a GitHub login, so a token in your environment is kept out of the run.
 set -euo pipefail
 
 skill=${1:?usage: run-evals.sh <skill> [flags]}; shift
@@ -37,5 +37,5 @@ for d in github.com api.github.com codeload.github.com objects.githubusercontent
 done
 
 cd "$root"
-GH_TOKEN=${GH_TOKEN:-$(gh auth token)} exec claude plugin eval . --eval-dir "evals/$skill" \
+exec env -u GH_TOKEN -u GITHUB_TOKEN claude plugin eval . --eval-dir "evals/$skill" \
   --trust-plugin --scaffold --allow-tools "${grants[@]}" "$@"

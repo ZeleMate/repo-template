@@ -42,7 +42,7 @@ The skills live in `skills/` and their eval cases in `evals/<skill>/`; run one s
 
 ```bash
 # 1. Generate from the newest release (answers drive everything below)
-uvx copier copy --trust gh:ZeleMate/repo-template my-project
+uvx --exclude-newer "7 days" copier copy --trust gh:ZeleMate/repo-template my-project
 
 # 2. Create the GitHub repo and apply settings
 cd my-project
@@ -55,7 +55,7 @@ cd my-project
 ./scripts/bootstrap-github.sh --check
 ```
 
-Copier takes the newest tag by default. Use `gh:<your-org>/repo-template` instead if you forked it.
+`--exclude-newer` skips Copier and dependency releases less than a week old. Copier takes the newest tag by default. Use `gh:<your-org>/repo-template` instead if you forked it.
 
 `--trust` is needed because the template runs local post-generation tasks: `uv lock`, `pnpm install --lockfile-only`, `cargo generate-lockfile`, `go mod tidy` and `chmod`. Nothing touches GitHub until you run the bootstrap script.
 

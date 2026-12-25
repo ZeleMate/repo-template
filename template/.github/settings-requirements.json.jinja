@@ -153,5 +153,5 @@
 [% set _ = s.append({"name": "Trusted publisher registered on each registry"}) %]
 [% endif %]
 [% set _ = s.append({"name": "Dependabot malware alerts (Settings, Advanced Security)"}) %]
-[% set _ = s.append({"name": "Pre-commit hooks installed in each clone (uvx pre-commit install)"}) %]
+[% set _ = s.append({"name": "Pre-commit hooks installed in each clone (command in docs/SETUP.md)"}) %]
 [[ {"_comment": "Written by the repo template (ADR 0005); refreshed by copier update. scripts/bootstrap-github.sh applies these settings and, with --check, reports drift from them.", "settings": s} | tojson(indent=2) ]]

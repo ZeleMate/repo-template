@@ -66,11 +66,18 @@ grep -rhoE '(uvx|pnpm dlx|npx) [a-z0-9_-]+@[0-9][0-9.]*' template scripts .githu
       row tool "$name ($runner)" "$ver" "${new:-?}" "$(grep -rlF "$tool" template scripts .github 2>/dev/null | wc -l | tr -d ' ') file(s)"
     done
 
+if [[ -f scripts/dev-tools.json ]]; then
+  while read -r tool ver; do
+    new=$(curl -fsS "https://pypi.org/pypi/$tool/json" 2>/dev/null | jq -r '.info.version // "?"')
+    row tool "$tool (development)" "$ver" "${new:-?}" "scripts/dev-tools.json"
+  done < <(jq -r 'to_entries[] | [.key, .value] | @tsv' scripts/dev-tools.json)
+fi
+
 echo "# Copier (generated repos lock it in .copier/uv.lock, which Dependabot moves; these are the floors)"
 copier_latest=$(curl -fsS https://pypi.org/pypi/copier/json 2>/dev/null | jq -r '.info.version // "?"')
 copier_floor=$(grep -oE '"copier>=[0-9][0-9.]*"' template/.copier/pyproject.toml.jinja | grep -oE '[0-9][0-9.]*')
 row tool "copier (.copier floor)" "${copier_floor:-?}" "${copier_latest:-?}" "template/.copier/pyproject.toml.jinja"
-skill_pins=$(grep -rhoE 'uvx copier@[0-9][0-9.]*' skills | sed 's/.*@//' | sort -u | paste -sd, -)
+skill_pins=$(grep -rhoE 'uvx .*copier@[0-9][0-9.]*' skills | sed 's/.*@//' | sort -u | paste -sd, -)
 row tool "copier (skills' uvx pin)" "${skill_pins:-?}" "${copier_latest:-?}" "skills/{repo-new,repo-adopt,repo-template-update}/SKILL.md (one version, at or above the floor)"
 min_copier=$(sed -nE 's/^_min_copier_version: *"?([0-9.]+)"?.*/\1/p' copier.yml)
 row tool "copier (_min_copier_version)" "${min_copier:-?}" "-" "copier.yml (raise only for a new Copier feature; at most ${copier_floor:-the tools floor})"

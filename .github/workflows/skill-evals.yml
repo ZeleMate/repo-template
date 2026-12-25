@@ -197,7 +197,6 @@ jobs:
         if: steps.cred.outputs.ok == 'true' && needs.plan.outputs.catch-up == 'true'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          GH_TOKEN: ${{ github.token }}  # repo-github-setup's scaffold reads it; read-only
           PLAN: ${{ needs.plan.outputs.plan }}
           MAX_COST: ${{ inputs['max-cost-usd'] || 8 }}  # a scheduled run gets what is left of the weekly ceiling instead
         run: |
@@ -206,7 +205,6 @@ jobs:
         if: steps.cred.outputs.ok == 'true' && needs.plan.outputs.catch-up == 'false'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          GH_TOKEN: ${{ github.token }}  # repo-github-setup's scaffold reads it; read-only
           SUITE: ${{ inputs.suite }}
           RUNS: ${{ inputs.runs }}
           MAX_COST: ${{ inputs['max-cost-usd'] }}

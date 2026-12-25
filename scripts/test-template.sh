@@ -252,8 +252,29 @@ EVAL_KEY="\${{ github.event_name != 'pull_request' && secrets.EVAL_ANTHROPIC_API
 # shellcheck disable=SC2016 # $1 and $2 belong to the inner sh
 check "evals: a pull request never gets the model API key" sh -c '[ "$(grep -c "secrets\." "$1")" = 1 ] && grep -qF "ANTHROPIC_API_KEY: $2" "$1"' _ "$(at py)/.github/workflows/evals.yml" "$EVAL_KEY"
 check "dependabot automerge takes minor and patch updates only" grep -qF "contains(fromJSON('[\"version-update:semver-minor\", \"version-update:semver-patch\"]'), steps.metadata.outputs.update-type)" "$(at py)/.github/workflows/dependabot-automerge.yml"
-check "dependabot automerge leaves claude-code-action to a person" grep -qF "!contains(steps.metadata.outputs.dependency-names, 'anthropics/claude-code-action')" "$(at py)/.github/workflows/dependabot-automerge.yml"
-check "claude-code-action has a dependabot group of its own, only with the Claude review" sh -c "grep -q '^      claude-review:' \"$(at py)/.github/dependabot.yml\" && grep -qF 'exclude-patterns: [\"ZeleMate/workflows*\", \"anthropics/claude-code-action*\"]' \"$(at py)/.github/dependabot.yml\" && ! grep -q 'claude' \"$(at base-priv)/.github/dependabot.yml\""
+for action in anthropics/claude-code-action googleapis/release-please-action pypa/gh-action-pypi-publish rust-lang/crates-io-auth-action; do
+  check "dependabot automerge leaves $action to a person" grep -qF "!contains(steps.metadata.outputs.dependency-names, '$action')" "$(at py)/.github/workflows/dependabot-automerge.yml"
+done
+check "claude-code-action has a dependabot group of its own, only with the Claude review" sh -c "grep -q '^      claude-review:' \"$(at py)/.github/dependabot.yml\" && grep -qF 'exclude-patterns: [\"ZeleMate/workflows*\", \"anthropics/claude-code-action*\"' \"$(at py)/.github/dependabot.yml\" && ! grep -q 'claude' \"$(at base-priv)/.github/dependabot.yml\""
+# Dependabot takes the first group that matches, and one held-back action holds the whole PR.
+HELD_BACK_CHECK='
+import pathlib, sys, yaml
+d = pathlib.Path(sys.argv[1])
+languages = yaml.safe_load((d / ".copier-answers.yml").read_text())["languages"]
+updates = yaml.safe_load((d / ".github/dependabot.yml").read_text())["updates"]
+groups = next(u for u in updates if u["package-ecosystem"] == "github-actions")["groups"]
+problems = [] if ("release-credentials" in groups) == bool(languages) else ["release-credentials group: expected only with a language"]
+for name in {"claude-review", "release-credentials"} & set(groups):
+    left = set(groups[name]["patterns"]) - set(groups["actions"]["exclude-patterns"])
+    problems += [f"the actions group also takes {sorted(left)}"] if left else []
+sys.exit("\n".join(problems) or None)
+'
+for s in "${SETS[@]}"; do
+  check "$s: actions that hold a credential have dependabot groups of their own" \
+    uv run --locked --no-build --project "$CENTRAL_DIR/tools" python -c "$HELD_BACK_CHECK" "$(at "$s")"
+  # `gh issue view --json authorAssociation` fails: gh has that field for comments only.
+  check "$s: AGENTS.md's issue-author check is one gh can answer" sh -c "grep -qF 'association: .author_association' \"$(at "$s")/AGENTS.md\" && ! grep -qF -- '--json author,authorAssociation' \"$(at "$s")/AGENTS.md\""
+done
 check "dependabot automerge uses a merge method the repo and its rulesets allow" sh -c "f=\"$(at py)/.github/workflows/dependabot-automerge.yml\"; grep -q 'rules/branches/\$BASE' \"\$f\" && grep -q 'gh pr merge --auto \"--\$method\"' \"\$f\" && ! grep -q -- '--squash' \"\$f\""
 # The list may be empty; an entry without an ignoreUntil would never be re-checked.
 check "TypeScript repos ship an osv-scanner accept list whose entries all expire" sh -c "for f in \"$(at ts)/osv-scanner.toml\" \"$(at multi)/typescript/osv-scanner.toml\"; do [ -f \"\$f\" ] && [ \"\$(grep -c '^\[\[IgnoredVulns\]\]' \"\$f\")\" = \"\$(grep -c '^ignoreUntil = ' \"\$f\")\" ] || exit 1; done; test ! -e \"$(at py)/osv-scanner.toml\""

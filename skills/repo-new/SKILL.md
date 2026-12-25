@@ -33,11 +33,11 @@ Write the answers to a YAML file **outside** the destination (the scratchpad or 
 Resolve the template source and version as described in `references/template-source.md` (normally the latest tag of `gh:ZeleMate/repo-template`). Then:
 
 ```bash
-uvx copier@9.19.1 copy --trust --defaults --data-file <answers.yml> --vcs-ref <tag> <source> <destination>
+uvx --no-build --exclude-newer "7 days" copier@9.19.1 copy --trust --defaults --data-file <answers.yml> --vcs-ref <tag> <source> <destination>
 ```
 
 - `--trust` is needed because the template runs local post-generation tasks: `chmod`, `uv lock`, `pnpm install --lockfile-only`, `cargo generate-lockfile`. None of them touch GitHub. Mention this when you run it.
-- `copier@9.19.1` pins the Copier version, since `--trust` lets whatever runs here execute tasks. It's the release the template's maintainers last checked; don't drop the pin or use a newer one.
+- `copier@9.19.1` pins the Copier version, since `--trust` lets whatever runs here execute tasks. It's the release the template's maintainers last checked; don't drop the pin or use a newer one. `--exclude-newer` holds its dependencies, which the pin doesn't cover, to releases at least 7 days old, and `--no-build` runs no package's build script.
 - `--defaults` fills computed values and anything the user left to the default; without it Copier would wait on a prompt.
 - The destination must not exist or must be empty. If it is an existing project, stop and use the `repo-adopt` skill instead; copying over it would clobber their files.
 
