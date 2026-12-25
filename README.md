@@ -62,10 +62,10 @@ Copier takes the newest tag by default. Use `gh:<your-org>/repo-template` instea
 **Pull template improvements into existing repos:**
 
 ```bash
-uv run --no-build --project .github/tools copier update --trust
+uv run --no-build --project .copier copier update --trust
 ```
 
-This runs the Copier version locked in the repo's `.github/tools/uv.lock`, which Dependabot keeps current.
+This runs the Copier version locked in the repo's `.copier/uv.lock`, which Dependabot keeps current. A repo on template v2.3.0 or older has it in `.github/tools`: use that path for its next update, which moves the lock.
 
 A weekly workflow in each generated repo opens an issue when a new template tag exists. The issue has the release notes, what the repo needs beyond the update, and a due date, two weeks after the oldest release the repo hasn't taken. Once that date has passed, the workflow comments on the issue.
 

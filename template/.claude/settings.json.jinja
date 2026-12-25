@@ -29,7 +29,7 @@
       "Read(./**/.env.*)",
       "Read(./**/*.pem)",
       "Read(./**/*.key)",
-[# uv.lock always: every repo has .github/tools/uv.lock. #]
+[# uv.lock always: every repo has .copier/uv.lock. #]
       "Edit(**/uv.lock)"[% for l in managed.values() if l.lockfile != 'uv.lock' %],
       "Edit(**/[[ l.lockfile ]])"[% endfor %][% if quality_platform == 'sonarqube-cloud' %],
       "mcp__sonarqube__change_sonar_issue_status",

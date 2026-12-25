@@ -211,7 +211,7 @@ check "ci-local.yml is never overwritten" sh -c "cd \"$(at py-extra)\" && echo '
 
 check "repo_name keeps the GitHub name; slug stays lowercase" sh -c "cd \"$(at cased)\" && grep -qx 'REPO=\"LegalQA_v2\"' scripts/bootstrap-github.sh && grep -q 'example/LegalQA_v2/security' .github/ISSUE_TEMPLATE/config.yml && grep -qx 'name = \"legalqa-v2\"' pyproject.toml"
 check "python_max_version caps requires-python and the CI matrix" sh -c "cd \"$(at cased)\" && grep -qx 'requires-python = \">=3.11,<3.13\"' pyproject.toml && grep -q \"python-versions: '\\[\\\"3.11\\\", \\\"3.12\\\"\\]'\" .github/workflows/ci.yml"
-check "gitignore re-includes the CI tools' .python-version last" sh -c "cd \"$(at cased)\" && [ \"\$(tail -n 1 .gitignore)\" = '!.github/tools/.python-version' ] && printf '.python-version\n' | cat - .gitignore > .gi && mv .gi .gitignore && ! git check-ignore -q .github/tools/.python-version"
+check "gitignore re-includes the CI tools' .python-version last" sh -c "cd \"$(at cased)\" && [ \"\$(tail -n 1 .gitignore)\" = '!.copier/.python-version' ] && printf '.python-version\n' | cat - .gitignore > .gi && mv .gi .gitignore && ! git check-ignore -q .copier/.python-version"
 check "nothing under .claude/agents (the eval sandbox blocks it)" sh -c "[ ! -e \"$(at cased)/.claude/agents\" ] && [ ! -e \"$(at py)/.claude/agents\" ]"
 check "release.yml requires RELEASE_PLEASE_TOKEN" sh -c "grep -q 'Require RELEASE_PLEASE_TOKEN' \"$(at cased)/.github/workflows/release.yml\" && ! grep -q 'RELEASE_PLEASE_TOKEN || github.token' \"$(at cased)/.github/workflows/release.yml\""
 check "release-please bumps uv.lock's own version" sh -c "grep -q \"@.name.value=='legalqa-v2'\" \"$(at cased)/release-please-config.json\" && grep -q \"@.name.value=='demo-app'\" \"$(at multi)/release-please-config.json\" && ! grep -q extra-files \"$(at ts)/release-please-config.json\""
@@ -352,16 +352,22 @@ echo "==> Claude Code rules guard files, not commands"
 for s in "${SETS[@]}"; do check "$s" python3 -c "$CLAUDE_RULES_CHECK" "$(at "$s")"; done
 
 # copier update from the newest released tag (what generated repos are on) to HEAD, run the way a
-# generated repo runs it: with the Copier locked in its own .github/tools. With no local edits, the
+# generated repo runs it: with the Copier locked in its own .copier (.github/tools up to v2.3.0). With no local edits, the
 # updated repo must match a fresh copy with the same answers, apart from lockfiles (written at copy
 # time) and _commit. PREV_TAG=<tag> starts from another tag.
 PREV_TAG="${PREV_TAG:-$(git -C "$TEMPLATE" describe --tags --abbrev=0 2>/dev/null || true)}"
 update_from_tag() { # name, copier -d args...: fails if the updated repo differs from a fresh copy
   # A fresh copy of its own, since verify leaves caches and build output in the answer-set dirs.
-  local name=$1 fresh="fresh-$1" dir="upd-$1"; shift
-  gen "$fresh" "$@" && REF="$PREV_TAG" gen "$dir" "$@" && sh -c "
+  local name=$1 fresh="fresh-$1" dir="upd-$1" tools=.copier; shift
+  gen "$fresh" "$@" && REF="$PREV_TAG" gen "$dir" "$@" || return 1
+  [[ -d "$OUT/$dir/.copier" ]] || tools=.github/tools # up to v2.3.0 (ADR 0010)
+  # The update must keep the repo's Copier lock, also where it moves it.
+  cp "$OUT/$dir/$tools/uv.lock" "$OUT/.lock-$dir"
+  sh -c "
     cd \"$OUT/$dir\" && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm 'generated at $PREV_TAG' &&
-    uv run --no-build --locked --project .github/tools copier update --trust --defaults --quiet --conflict inline --vcs-ref HEAD &&
+    uv run --no-build --locked --project $tools copier update --trust --defaults --quiet --conflict inline --vcs-ref HEAD &&
+    diff \"$OUT/.lock-$dir\" .copier/uv.lock && uv lock --check --project .copier &&
+    rm -rf .github/tools/.venv &&
     find \"$OUT/$fresh\" . -type d -empty -not -path '*/.git/*' -delete &&
     diff -r -x .git -x .venv -x node_modules -x uv.lock -x pnpm-lock.yaml -x Cargo.lock -x go.sum -x .copier-answers.yml \"$OUT/$fresh\" .
   "

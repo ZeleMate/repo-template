@@ -65,7 +65,7 @@ Changes to `template/.claude/settings.json.jinja`. Every answer set gets them, b
 | `Bash(npm * publish)`, `Bash(npm * publish *)` | an option before `publish` (`npm --workspace a publish`) | _Changed while writing:_ the ticket wrote `npm * publish*`, which also matches `npm run publish-docs`. Two rules ending on a word boundary avoid that |
 | `Bash(pnpm * publish)`, `Bash(pnpm * publish *)` | `pnpm -r publish`, `pnpm --filter a publish` | As above |
 | `Bash(uv * publish)`, `Bash(uv * publish *)`, `Bash(cargo * publish)`, `Bash(cargo * publish *)` | `uv --directory x publish`, `cargo +nightly publish` | _Added while writing_: same reasoning as npm and pnpm |
-| `Edit(**/uv.lock)` | hand edits to every `uv.lock`, including `.github/tools/uv.lock` | **Always**: every repo has `.github/tools/uv.lock`. Covers Write, new files and the root lockfile (probe) |
+| `Edit(**/uv.lock)` | hand edits to every `uv.lock`, including `.copier/uv.lock` | **Always**: every repo has `.copier/uv.lock` (`.github/tools/uv.lock` up to v2.3.0). Covers Write, new files and the root lockfile (probe) |
 | `Edit(**/pnpm-lock.yaml)` | | Only with `'typescript' in languages` |
 | `Edit(**/Cargo.lock)` | | Only with `'rust' in languages` |
 | `Edit(**/go.sum)` | | Only with `'go' in languages` |

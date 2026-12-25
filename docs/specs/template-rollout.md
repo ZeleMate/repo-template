@@ -129,8 +129,8 @@ The skill still works on its own in one repo, with its own go-ahead before the p
 **Read what both sides changed** (new step after the conflicts). A merge can be clean and still wrong, and nothing marks those files. Render the old and the new version with the repo's answers and list every file that the template changed and the repo had changed too:
 
 ```bash
-uv run --no-build --project .github/tools copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <old-tag> --data-file .copier-answers.yml <src> <scratch>/old
-uv run --no-build --project .github/tools copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <new-tag> --data-file .copier-answers.yml <src> <scratch>/new
+uv run --no-build --project .copier copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <old-tag> --data-file .copier-answers.yml <src> <scratch>/old
+uv run --no-build --project .copier copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <new-tag> --data-file .copier-answers.yml <src> <scratch>/new
 ```
 
 A file is on the list if `old` and `new` differ in it, and the repo's version before the update exists and isn't the same as in `old`. Read the whole diff of each one, not only the conflicts. On DeepSeek-demo-implementation's update from v1.1.3 to v2.1.2 this gives 9 files. Both renders take the answers from before the update (`git show HEAD:.copier-answers.yml`), and the second also takes the new answers with `-d`.
@@ -168,7 +168,7 @@ This repo is on template v2.2.0. The newest release is v2.4.0.
 - v2.4.0: set the `EXAMPLE_TOKEN` secret (docs/SETUP.md).
 
 To update, use the `repo-template-update` skill, or run
-`uv run --no-build --project .github/tools copier update --trust`, review the diff and open a PR.
+`uv run --no-build --project .copier copier update --trust`, review the diff and open a PR.
 
 ## v2.4.0: <summary>
 <the rest of the tag message>

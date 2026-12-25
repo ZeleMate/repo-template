@@ -50,10 +50,11 @@ A release's `Action needed: ` line says what the repo needs beyond the update. R
 ## 3. Update
 
 ```bash
-uv run --no-build --project .github/tools copier update --trust --defaults --conflict inline --vcs-ref <new-tag> [-d new_key=value ...]
+tools=.copier; [ -d .copier ] || tools=.github/tools   # up to template v2.3.0
+uv run --no-build --project "$tools" copier update --trust --defaults --conflict inline --vcs-ref <new-tag> [-d new_key=value ...]
 ```
 
-This runs the Copier version locked in the repo's `.github/tools/uv.lock`, which Dependabot keeps current, so every update of the repo uses a known Copier. A repo generated before template v0.4.0 has no `.github/tools`: use `uvx copier@9.19.1 update` with the same flags for that one update, which brings the lock in.
+This runs the Copier version locked in the repo's `.copier/uv.lock`, which Dependabot keeps current, so every update of the repo uses a known Copier. Up to template v2.3.0 the lock is in `.github/tools`, where Dependabot can't update it. The update to a newer release moves it to `.copier` and keeps its versions. That update deletes `.github/tools/pyproject.toml` without a conflict, so if it lists more than `copier`, first move the other tools to a folder outside `.github/`, with their own lock and Dependabot entry. A repo generated before template v0.4.0 has neither folder: use `uvx copier@9.19.1 update` with the same flags for that one update, which brings the lock in.
 
 `--defaults` reuses every previous answer (Copier would otherwise re-ask them all); `--trust` allows the template's local tasks; `--conflict inline` writes `<<<<<<<`/`>>>>>>>` markers into files rather than `.rej` side files, which are easier to review.
 
@@ -103,8 +104,9 @@ A merge can be clean and still wrong, and nothing marks those files. Before comm
 ```bash
 git show HEAD:.copier-answers.yml >"$scratch/answers.yml"
 src=$(grep '^_src_path:' .copier-answers.yml | awk '{print $2}')
-uv run --no-build --project .github/tools copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <old-tag> --data-file "$scratch/answers.yml" "$src" "$scratch/old"
-uv run --no-build --project .github/tools copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <new-tag> --data-file "$scratch/answers.yml" [-d new_key=value ...] "$src" "$scratch/new"
+tools=.copier; [ -d .copier ] || tools=.github/tools
+uv run --no-build --project "$tools" copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <old-tag> --data-file "$scratch/answers.yml" "$src" "$scratch/old"
+uv run --no-build --project "$tools" copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <new-tag> --data-file "$scratch/answers.yml" [-d new_key=value ...] "$src" "$scratch/new"
 (cd "$scratch/old" && find . -type f; cd "$scratch/new" && find . -type f) | sed 's|^\./||' | sort -u | while read -r f; do
   cmp -s "$scratch/old/$f" "$scratch/new/$f" && continue                # the template didn't change it
   git show "HEAD:$f" >"$scratch/repo-file" 2>/dev/null || continue      # the repo didn't have it
