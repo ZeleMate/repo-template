@@ -31,13 +31,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - name: Read toolchain versions from the template
         id: versions
-        run: |
-          {
-            echo "pnpm=$(grep -oE '"packageManager": "pnpm@[0-9.]+' template/*/package.json.jinja | grep -oE '[0-9.]+$')"
-            echo "node=$(awk '/^node_version:/{f=1} f && /default:/{gsub(/[^0-9]/,""); print; exit}' copier.yml)"
-            echo "rust=$(awk '/^rust_toolchain:/{f=1} f && /default:/{gsub(/[^0-9.]/,""); print; exit}' copier.yml)"
-            echo "go=$(jq -r .go.newest includes/languages.json)"
-          } | tee -a "$GITHUB_OUTPUT"
+        shell: bash  # with pipefail
+        run: ./scripts/dev-tool.sh pyyaml scripts/toolchain-versions.py | tee -a "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
           version: ${{ steps.versions.outputs.pnpm }}
@@ -83,17 +78,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/check-action-pins.sh
-      - name: Bootstrap's apply, dry run and check against recorded GitHub API responses
-        run: ./scripts/test-github-settings.sh
-      - name: The weekly template check, against a local template and a fake GitHub
-        run: ./scripts/test-template-update-check.sh
-      - name: The skill evals' catch-up, against recorded results
-        run: python3 tests/eval-catch-up/test_catch_up.py
-      - name: The Claude review's diff parts and its check that all of them were read
-        run: python3 tests/claude-review/test_claude_review.py
-      - name: Tool pins agree, and evals run the pinned Copier without a GitHub token
-        run: python3 tests/template/test_tools.py
+      - name: Quick tests, all offline (shellcheck, pins, bootstrap, update check, evals, Claude review, verifier)
+        run: ./scripts/test.sh
+      - name: Verify released templates and upgrade generated repos with local edits
+        run: ./scripts/test-compatibility.sh
       - name: Render every answer set and check the output
         run: ./scripts/test-template.sh
-      - name: Skill scripts (shellcheck)
-        run: shellcheck -S warning scripts/*.sh skills/*/scripts/*.sh tests/*/bin/gh

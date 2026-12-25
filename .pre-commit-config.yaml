@@ -25,3 +25,9 @@ repos:
     hooks:
       - id: zizmor
         files: ^\.github/workflows/
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # frozen: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format

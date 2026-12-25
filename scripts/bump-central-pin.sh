@@ -24,9 +24,5 @@ if [[ "$newest" != "$tag" && "$force" != "--force" ]]; then
   echo "refusing to move the pin back from $current to $tag (pass --force)" >&2; exit 1
 fi
 
-files=$(grep -rlF "uses: $central/.github/workflows/" template/.github/workflows)
-while IFS= read -r f; do
-  sed -E -i.bak "s|(uses: ${central//./\\.}/\.github/workflows/[a-z-]+\.yml)@[0-9a-f]{40}  # v[0-9.]+$|\1@$sha  # $tag|" "$f"
-  rm -f "$f.bak"
-done <<<"$files"
+python3 skills/repo-template-maintain/scripts/action_pins.py rewrite "$sha" "$tag"
 ./scripts/check-central-pins.sh

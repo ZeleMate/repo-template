@@ -7,13 +7,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Validate every external reference locally before making any network calls.
+pins=$(python3 skills/repo-template-maintain/scripts/action_pins.py verify)
 gh api rate_limit --silent 2>/dev/null || { echo "check-action-pins: needs an authenticated gh" >&2; exit 2; }
-
-# One line per distinct pin: owner/repo sha [comment]. Paths inside the repo (reusable workflows,
-# subactions) collapse to the repo, because the SHA belongs to it.
-pins=$(grep -rhoE 'uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(/[^@ ]*)?@[0-9a-f]{40}( +# *[^ ]+)?' template .github |
-  sed -E 's/^uses: ([^/]+\/[^/@]+)[^@]*@([0-9a-f]{40}) *(# *([^ ]+))?$/\1 \2 \4/' | sort -u)
-[[ -n "$pins" ]] || { echo "check-action-pins: no SHA-pinned actions found" >&2; exit 1; }
 
 # gh api, with a 404/422 told apart from any other failure (which stops the check).
 lookup() { # path jq -> prints the result, or "missing"
@@ -31,11 +27,8 @@ while read -r repo sha tag; do
     echo "$repo@$sha${tag:+  # $tag}: not a commit (a tag object's SHA, or gone). Use: gh api repos/$repo/commits/<tag> --jq .sha" >&2
     bad=1; continue
   fi
-  # Only exact versions: a major tag like v1 moves, so its comment can't stay true.
-  if [[ $tag =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    want=$(lookup "repos/$repo/commits/$tag" .sha)
-    [[ $want == "$sha" ]] || { echo "$repo@$sha  # $tag: $tag is $want" >&2; bad=1; }
-  fi
+  want=$(lookup "repos/$repo/commits/$tag" .sha)
+  [[ "$want" == "$sha" ]] || { echo "$repo@$sha  # $tag: $tag is $want" >&2; bad=1; }
 done <<<"$pins"
 
 [[ $bad -eq 0 ]] || exit 1

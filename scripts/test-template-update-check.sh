@@ -67,8 +67,9 @@ V230=$'v2.3.0: a third thing\n\nAction needed: none\n\n- It works (ZeleMate/repo
 V240=$'v2.4.0: a fourth thing\n\nAction needed: set the `EXAMPLE_TOKEN` secret (docs/SETUP.md).\n\n- It needs a token.'
 
 echo "==> render a repo with the shipped script and Copier's lock"
-uvx copier copy --trust --defaults --quiet --skip-tasks --vcs-ref HEAD -d project_name="Demo App" -d author_name="Test Author" \
-  -d author_email="test@example.com" -d github_owner=example -d languages='[]' -d agentic=false "$TEMPLATE" "$OUT/rendered" --overwrite
+# shellcheck source=tests/template/generate.sh
+source "$TEMPLATE/tests/template/generate.sh"
+gen rendered --skip-tasks -d languages='[]' -d agentic=false
 rm -rf "$OUT/base"; mkdir -p "$OUT/base/scripts"
 cp -R "$OUT/rendered/.copier" "$OUT/base/.copier"
 cp "$OUT/rendered/scripts/template-update-check.sh" "$OUT/base/scripts/"
@@ -79,6 +80,31 @@ t_workflow() {
   [ -x "$OUT/rendered/scripts/template-update-check.sh" ]
 }
 check "the workflow runs the script, which arrives executable" t_workflow
+
+t_private_read() {
+  local bin="$REPO/bin"
+  release v2.3.0 2027-01-09T10:00:00Z "$V230"
+  cp "$GIT_CONFIG_GLOBAL" "$REPO/before"
+  mkdir "$bin"
+  export REAL_UV
+  REAL_UV=$(command -v uv)
+  cat >"$bin/uv" <<'PROBE'
+#!/usr/bin/env bash
+set -euo pipefail
+# Exercise Git's credential protocol offline with a dummy value.
+reply=$(printf 'protocol=https\nhost=github.com\n\n' | git credential fill)
+grep -qx 'password=demo-test-value' <<<"$reply"
+if printf 'protocol=https\nhost=example.invalid\n\n' | git credential fill >/dev/null 2>&1; then exit 1; fi
+exec "$REAL_UV" "$@"
+PROBE
+  chmod +x "$bin/uv"
+  export PATH="$bin:$PATH" TEMPLATE_READ_TOKEN=demo-test-value
+  ran 2027-01-11
+  writes_are create
+  cmp "$REPO/before" "$GIT_CONFIG_GLOBAL"
+  [ "${OUTPUT/demo-test-value/}" = "$OUTPUT" ]
+}
+check "private reads use a GitHub-only helper and leave global Git config unchanged" t_private_read
 
 echo "==> the issue"
 t_up_to_date() {
@@ -284,6 +310,16 @@ t_gh_fails() {
   writes_are ""
 }
 check "GitHub's answer can't be read: the run fails and writes nothing" t_gh_fails
+
+t_comments_fail() {
+  release v2.3.0 2027-01-09T10:00:00Z "$V230"
+  add_issue 1 "$BOT" "old notes"
+  echo 'not json' >"$GH_STATE/comments-1.json"
+  run 2027-01-25
+  [ "$RC" != 0 ]
+  writes_are ""
+}
+check "a failed comment lookup leaves the existing issue untouched" t_comments_fail
 
 echo
 if [[ ${#failed[@]} -gt 0 ]]; then printf 'FAILED: %s\n' "${failed[@]}"; exit 1; fi

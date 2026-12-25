@@ -198,8 +198,8 @@ _Settled in this spec:_ in a new script, `template/scripts/template-update-check
 
 The script:
 1. Runs `copier check-update --output-format json` with the locked Copier, as today with `UV_LOCKED=1`. The floor, Copier 9.19, has this option. With it, the exit code is 0 whether or not there is an update, so the script reads `update_available`. Any other exit code fails the run with today's message about `TEMPLATE_READ_TOKEN`.
-2. If there is an update, fetches the tags with `git clone --bare --filter=tree:0` from `_src_path` (`gh:` becomes `https://github.com/`). The whole history is about 260 KB this way. The existing `insteadOf` line covers a private template.
-3. Writes the body to a file and passes it with `--body-file`. Tag text never goes into a command line or a `${{ }}`.
+2. If there is an update, fetches the tags with `git clone --bare --filter=tree:0` from `_src_path` (`gh:` becomes `https://github.com/`). The whole history is about 260 KB this way. For a private template, only Copier and the clone receive the template token through a process-scoped GitHub credential helper. The script leaves global Git configuration unchanged.
+3. Reads the existing issue and any overdue comment marker before writing to GitHub. It writes the body to a file and passes it with `--body-file`. Tag text never goes into a command line or a `${{ }}`.
 
 `git`, `jq` and `gh` are on the runner already. The job's permissions stay `contents: read` and `issues: write`.
 

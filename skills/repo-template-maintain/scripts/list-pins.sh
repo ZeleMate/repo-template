@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Report every pinned third-party version in the template, with the latest upstream release next to it.
 #   list-pins.sh [template-root]
-# Read-only. Needs gh (authenticated, for the release lookups), curl, jq, uv.
+# Read-only. Needs gh (authenticated, for the release lookups), curl, jq, python3, uv.
 set -uo pipefail
 
+HERE="$(cd "$(dirname "$0")" && pwd)" || exit 2
 ROOT="$(cd "${1:-.}" && pwd)"
 cd "$ROOT" || exit 2
 [[ -f copier.yml ]] || { echo "$ROOT has no copier.yml; pass the template root"; exit 2; }
@@ -27,13 +28,11 @@ row() { # kind, name, current, latest, where
 printf '%-8s %-44s %-12s %-12s %s\n' KIND NAME CURRENT LATEST "FILES"
 
 echo "# GitHub Actions (uses: owner/repo@sha  # version)"
-grep -rhoE 'uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40} +# *v?[0-9][^ ]*' template .github 2>/dev/null \
-  | sed -E 's/uses: ([^@]+)@[0-9a-f]+ +# *(.*)/\1 \2/' | sort -u \
-  | while read -r action ver; do
-      repo=$(cut -d/ -f1-2 <<<"$action")
-      files=$(grep -rlF "uses: $action@" template .github 2>/dev/null | wc -l | tr -d ' ')
-      row action "$action" "$ver" "$(latest "$repo")" "$files file(s)"
-    done
+pins=$(python3 "$HERE/action_pins.py" list) || exit 1
+while read -r action ver files; do
+  repo=$(cut -d/ -f1-2 <<<"$action")
+  row action "$action" "$ver" "$(latest "$repo")" "$files file(s)"
+done <<<"$pins"
 
 echo "# pre-commit hooks (rev: sha  # frozen: version)"
 for f in .pre-commit-config.yaml template/.pre-commit-config.yaml.jinja; do
@@ -48,10 +47,10 @@ done
 echo "# checksum-verified binaries (VERSION + SHA256 env pairs)"
 echo "#   (Gitleaks and OSV-Scanner are pinned in ZeleMate/workflows, security.yml, since the central workflows;"
 echo "#    golangci-lint in its go.yml, and govulncheck and gocover-cobertura in its tools/go/go.mod)"
-grep -rhoE '(OSV|GITLEAKS)_VERSION: "[^"]+"' template | sort -u | while read -r line; do
+grep -rhoE '(OSV|GITLEAKS)_VERSION: "[^"]+"' template .github/workflows | sort -u | while read -r line; do
   name=$(cut -d_ -f1 <<<"$line"); ver=$(sed -E 's/.*"([^"]+)"/\1/' <<<"$line")
   case $name in OSV) repo=google/osv-scanner ;; GITLEAKS) repo=gitleaks/gitleaks ;; esac
-  row binary "$repo" "v$ver" "$(latest "$repo")" "security.yml (update the SHA256 too)"
+  row binary "$repo" "v$ver" "$(latest "$repo")" "update the SHA256 too"
 done
 # The template's own CI installs golangci-lint at the central go.yml's version.
 ver=$(grep -ohE 'GOLANGCI_LINT_VERSION: "[^"]+"' .github/workflows/ci.yml 2>/dev/null | head -1 | sed -E 's/.*"([^"]+)"/\1/')
@@ -83,7 +82,7 @@ min_copier=$(sed -nE 's/^_min_copier_version: *"?([0-9.]+)"?.*/\1/p' copier.yml)
 row tool "copier (_min_copier_version)" "${min_copier:-?}" "-" "copier.yml (raise only for a new Copier feature; at most ${copier_floor:-the tools floor})"
 
 echo "# toolchain defaults in copier.yml"
-uvx --no-build --quiet --from pyyaml python -c '
+uvx --no-build --quiet --from pyyaml==6.0.4 python -c '
 import yaml
 c = yaml.safe_load(open("copier.yml"))
 for k in ("python_version", "node_version", "rust_toolchain", "rust_msrv", "go_version"):

@@ -53,7 +53,7 @@ The daily catch-up (03:17 UTC, on `main`) runs only the cases that are **due**: 
 - A case stays due until its result is reported, so cancelling a catch-up loses no drop, but the case runs and costs again.
 - To retry after a failure, start a new catch-up. Its `plan` and `evals` jobs refuse to run again, because they would pay twice. If only the `report` job failed, you can run that job again for free.
 
-A suite you run by hand on `main` counts too. Its cases stop being due if it completes. A run on a branch doesn't count. Changes to `scripts/run-evals.sh`, `scripts/eval-catch-up.py` or the workflow (other than the Claude Code version) make nothing due, so run a suite by hand after them. `python3 tests/eval-catch-up/test_catch_up.py` tests the script offline, and CI runs it.
+A suite you run by hand on `main` counts too. Its cases stop being due if it completes. A run on a branch doesn't count. Changes to `scripts/run-evals.sh`, `scripts/eval-catch-up.py`, `scripts/skill_evals/` or the workflow (other than the Claude Code version) make nothing due, so run a suite by hand after them. CI runs `python3 tests/eval-catch-up/test_catch_up.py` to test the catch-up offline.
 
 ## Latest runs (CI, 3 runs per arm)
 

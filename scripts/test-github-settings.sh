@@ -22,14 +22,12 @@ check() { # name, command... (runs in this shell, so test functions see the help
   if "$@" >"$OUT/.log" 2>&1; then echo "    ok   $name"; else echo "    FAIL $name"; sed 's/^/         /' "$OUT/.log" | tail -40; failed+=("$name"); fi
 }
 
-gen() { # dir, extra copier -d args...: render, commit, and name example/repo-template as the source
+# shellcheck source=tests/template/generate.sh
+source "$TEMPLATE/tests/template/generate.sh"
+render() { # dir, extra copier -d args...: render, commit, and name example/repo-template as the source
   local dir=$1; shift
-  rm -rf "${OUT:?}/$dir"
-  uvx copier copy --trust --defaults --quiet --skip-tasks --vcs-ref HEAD \
-    -d project_name="Demo App" -d author_name="Test Author" -d author_email="test@example.com" \
-    -d github_owner=example "$@" "$TEMPLATE" "$OUT/$dir" >"$OUT/.log" 2>&1 || { cat "$OUT/.log"; return 1; }
+  gen "$dir" --skip-tasks "$@"
   sed -i.bak 's#^_src_path: .*#_src_path: gh:example/repo-template#' "$OUT/$dir/.copier-answers.yml" && rm "$OUT/$dir/.copier-answers.yml.bak"
-  git -C "$OUT/$dir" init -q -b main
   git -C "$OUT/$dir" add -A
   git -C "$OUT/$dir" -c user.name=t -c user.email=t@example.com commit -qm init
 }
@@ -72,18 +70,35 @@ writes_are() { # expected writes, one JSON line each
 }
 
 echo "==> render: public publishing Python; private Free; private Pro; private Free baseline; public multi-language; public baseline"
-gen pub -d languages='[python]' -d visibility=public -d publishes=true -d agentic=false
-gen priv -d languages='[python]' -d visibility=private -d publishes=true -d agentic=false
-gen pro -d languages='[python]' -d visibility=private -d github_plan=pro -d publishes=true -d agentic=false
-gen base -d languages='[]' -d visibility=private -d agentic=false
-gen multi -d languages='[python, typescript, go]' -d visibility=public -d go_module=github.com/example/demo-app/go -d agentic=false
-gen pubbase -d languages='[]' -d visibility=public -d agentic=false
+pids=()
+render pub -d languages='[python]' -d visibility=public -d publishes=true -d agentic=false & pids+=($!)
+render priv -d languages='[python]' -d visibility=private -d publishes=true -d agentic=false & pids+=($!)
+render pro -d languages='[python]' -d visibility=private -d github_plan=pro -d publishes=true -d agentic=false & pids+=($!)
+render base -d languages='[]' -d visibility=private -d agentic=false & pids+=($!)
+render multi -d languages='[python, typescript, go]' -d visibility=public -d go_module=github.com/example/demo-app/go -d agentic=false & pids+=($!)
+render pubbase -d languages='[]' -d visibility=public -d agentic=false & pids+=($!)
+for pid in "${pids[@]}"; do wait "$pid"; done # a failed render stops the script
 for d in pub priv pro base multi pubbase; do
   check "$d: bootstrap parses" bash -n "$OUT/$d/scripts/bootstrap-github.sh"
   check "$d: settings requirements are valid JSON" jq -e '.settings | length > 0' "$OUT/$d/.github/settings-requirements.json"
   if command -v shellcheck >/dev/null; then check "$d: shellcheck bootstrap" shellcheck "$OUT/$d/scripts/bootstrap-github.sh"; fi
 done
 command -v shellcheck >/dev/null || echo "    skip shellcheck of the rendered bootstrap (shellcheck not installed)"
+
+echo "==> local requirements"
+t_invalid_requirements() {
+  local file=$1 content=$2 repo="$OUT/invalid"
+  rm -rf "${OUT:?}/invalid"; cp -R "$OUT/pub" "$repo"
+  printf '%s\n' "$content" >"$repo/.github/$file"
+  gh_run "$RECORDED" "$repo" --check
+  rc_is 2 && has "Invalid" && hasnt "NO DRIFT" && [[ ! -s "$LOG" ]] || return 1
+  gh_run "$RECORDED" "$repo"
+  rc_is 2 && has "Invalid" && hasnt "Local git repository" && [[ ! -s "$LOG" ]]
+}
+check "truncated settings cannot pass an audit" t_invalid_requirements settings-requirements.json '{"settings":['
+check "an empty settings list cannot pass an audit" t_invalid_requirements settings-requirements.json '{"settings":[]}'
+check "invalid secrets stop apply before the first write" t_invalid_requirements secret-requirements.json '{"secrets":null}'
+check "an invalid ruleset stops apply before the first write" t_invalid_requirements rulesets/main.json '{'
 
 echo "==> --check"
 t_compliant() {
@@ -215,6 +230,27 @@ t_apply_rerun() {
   rc_is 0 && writes_are "$(expected_writes "$OUT/pub" '.key')" && has "✓ already set"
 }
 check "re-run on a compliant repo: the ruleset and branch policy are left alone" t_apply_rerun
+
+t_collection_unknown() {
+  local gh ep="repos/example/demo-app/rulesets"
+  gh=$(state unknown-collection "$ep" "$1")
+  gh_run "$gh" "$OUT/pub" --check
+  rc_is 0 && drift_count 0 && has "? could not read $ep" || return 1
+  gh_run "$gh" "$OUT/pub"
+  rc_is 0 && has "Skipped: could not read $ep" && writes_are "$(expected_writes "$OUT/pub" '.key')"
+}
+check "denied collection access cannot trigger a duplicate POST" t_collection_unknown 403
+check "a response with missing ids is unreadable" t_collection_unknown 'del(.[0].id)'
+check "an ambiguous collection key never selects an arbitrary item" t_collection_unknown '. + [.[0]]'
+
+t_unconfirmed_item() {
+  local gh ep="repos/example/demo-app/rulesets/4101"
+  gh=$(state unconfirmed-item "$ep" "$1")
+  gh_run "$gh" "$OUT/pub"
+  rc_is 0 && has "Skipped: could not confirm" && has "at $ep" && writes_are "$(expected_writes "$OUT/pub" '.key')"
+}
+check "an empty item response cannot trigger a PUT" t_unconfirmed_item 'null'
+check "a renamed ruleset is left alone" t_unconfirmed_item '.name = "renamed"'
 
 t_apply_ruleset_drift() {
   local gh; gh=$(state ruleset-drift repos/example/demo-app/rulesets/4101 '.enforcement = "evaluate"')

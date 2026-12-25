@@ -1,0 +1,341 @@
+"""Read-only assertions for one answer set. Run with the central workflow repo's tools."""
+
+import json
+import re
+import subprocess
+import sys
+import tomllib
+import unittest
+from pathlib import Path
+
+import yaml
+
+PROFILES = json.loads((Path(__file__).resolve().parents[2] / "includes/languages.json").read_text())
+
+
+def dependencies(jobs, name):
+    """Transitive needs of one release job. Actionlint also checks the job graph."""
+    pending = [name]
+    seen = set()
+    while pending:
+        job = pending.pop()
+        if job in seen:
+            continue
+        seen.add(job)
+        direct = jobs[job].get("needs", [])
+        pending.extend([direct] if isinstance(direct, str) else direct)
+    return seen - {name}
+
+
+def artifacts(job, action):
+    return {step["with"]["name"] for step in job["steps"] if action in step.get("uses", "")}
+
+
+class Rendered(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.answers = yaml.safe_load((cls.repo / ".copier-answers.yml").read_text())
+        cls.languages = cls.answers["languages"]
+        cls.workflows = cls.repo / ".github/workflows"
+        cls.ci = yaml.safe_load((cls.workflows / "ci.yml").read_text())["jobs"]
+
+    def folder(self, language):
+        return language if len(self.languages) > 1 else "."
+
+    def test_baseline(self):
+        if self.languages:
+            return
+        omitted = [
+            "README.md",
+            "CONTRIBUTING.md",
+            "CHANGELOG.md",
+            "release-please-config.json",
+            ".release-please-manifest.json",
+            ".github/workflows/release.yml",
+            "docs/slo.md",
+            "docs/dependencies.md",
+            "docs/runbooks",
+            "pyproject.toml",
+            "package.json",
+            "Cargo.toml",
+            "go.mod",
+            *PROFILES,
+        ]
+        required = [
+            ".github/workflows/ci.yml",
+            ".github/workflows/ci-local.yml",
+            ".github/workflows/security.yml",
+            ".github/dependabot.yml",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "SECURITY.md",
+            ".pre-commit-config.yaml",
+            "scripts/bootstrap-github.sh",
+            "docs/SETUP.md",
+        ]
+        self.assertEqual([f for f in omitted if (self.repo / f).exists()], [])
+        self.assertEqual([f for f in required if not (self.repo / f).exists()], [])
+
+    def test_documentation(self):
+        proprietary = self.answers["license"] == "Proprietary"
+        conduct = self.repo / "CODE_OF_CONDUCT.md"
+        self.assertEqual(conduct.exists(), not proprietary)
+        if not proprietary:
+            text = conduct.read_text()
+            self.assertIn("Contributor Covenant, version 2.1", text)
+            self.assertIn("[@example](https://github.com/example)", text)
+            self.assertIn("Report content", text)
+            self.assertNotRegex(text, r"[\w.-]+@[\w.-]+\.[A-Za-z]")
+
+        files = subprocess.check_output(
+            ["git", "ls-files", "-co", "--exclude-standard", "-z", "*.md"],
+            cwd=self.repo,
+            text=True,
+        )
+        for path in filter(None, files.split("\0")):
+            with self.subTest(path=path):
+                text = (self.repo / path).read_text()
+                if proprietary:
+                    self.assertNotIn("CODE_OF_CONDUCT", text)
+                elif path in ("README.md", "CONTRIBUTING.md"):
+                    self.assertIn("](CODE_OF_CONDUCT.md)", text)
+                # trim_blocks can eat the newline after a Jinja block.
+                previous, code = "", False
+                for n, line in enumerate(text.splitlines(), 1):
+                    if line.startswith("```"):
+                        code = not code
+                    elif not code and line.startswith("##"):
+                        self.assertIn(previous, ("", "---"), f"line {n}: {line}")
+                    previous = line
+
+    def test_dependabot(self):
+        updates = yaml.safe_load((self.repo / ".github/dependabot.yml").read_text())["updates"]
+        keys = [(u["package-ecosystem"], u["directory"]) for u in updates]
+        expected = {("uv", "/.copier"), ("github-actions", "/"), ("pre-commit", "/")}
+        expected.update((eco, "/") for eco in self.answers["extra_ecosystems"])
+        for language in self.languages:
+            directory = "/" if self.folder(language) == "." else f"/{language}"
+            expected.add((PROFILES[language]["dependabot"]["ecosystem"], directory))
+        self.assertCountEqual(keys, expected)  # also rejects duplicate managed ecosystems
+
+        for update in updates:
+            ecosystem = update["package-ecosystem"]
+            if ecosystem == "github-actions":
+                groups = update["groups"]
+                claude = "claude" in self.answers["ai_reviewers"]
+                self.assertEqual("claude-review" in groups, claude)
+                self.assertEqual(
+                    "anthropics/claude-code-action*" in groups["actions"]["exclude-patterns"], claude
+                )
+                if not claude:
+                    self.assertNotIn("claude", json.dumps(updates))
+                self.assertEqual("release-credentials" in groups, bool(self.languages))
+                for group in {"claude-review", "release-credentials"} & set(groups):
+                    # Dependabot takes the first group that matches, and one held-back action holds the whole PR.
+                    self.assertLessEqual(
+                        set(groups[group]["patterns"]), set(groups["actions"]["exclude-patterns"])
+                    )
+            if (
+                ecosystem == "npm"
+                and "typescript" in self.languages
+                and update["directory"] == ("/" if len(self.languages) == 1 else "/typescript")
+            ):
+                self.assertIn(
+                    {"dependency-name": "@types/node", "update-types": ["version-update:semver-major"]},
+                    update["ignore"],
+                )
+            else:
+                self.assertNotIn("@types/node", json.dumps(update))
+
+    def test_agents_can_check_who_wrote_an_issue(self):
+        # `gh issue view --json authorAssociation` fails: gh has that field for comments only.
+        rules = (self.repo / "AGENTS.md").read_text()
+        self.assertIn("association: .author_association", rules)
+        self.assertNotIn("--json author,authorAssociation", rules)
+
+    def test_guards(self):
+        self.assertFalse((self.repo / ".claude/agents").exists())
+        settings = json.loads((self.repo / ".claude/settings.json").read_text())
+        permissions = settings["permissions"]
+        deny = permissions["deny"]
+        self.assertEqual(len(deny), len(set(deny)))
+        for rule in ("Read(./.env)", "Read(./**/.env)", "Read(./**/*.pem)", "Read(./**/*.key)"):
+            self.assertIn(rule, deny)
+        locks = {"uv.lock", *(PROFILES[lang]["lockfile"] for lang in self.languages)}
+        for profile in PROFILES.values():
+            lock = profile["lockfile"]
+            self.assertEqual(f"Edit(**/{lock})" in deny, lock in locks, lock)
+        self.assertEqual(permissions["ask"], ["Edit(./.copier-answers.yml)"])
+        for rules in permissions.values():
+            for rule in rules:
+                self.assertFalse(rule.startswith("Bash"), rule)
+        self.assertNotIn("PreToolUse", settings["hooks"])
+
+    def test_secret_requirements(self):
+        requirements = json.loads((self.repo / ".github/secret-requirements.json").read_text())["secrets"]
+        listed = {r["name"] for r in requirements if r["store"] == "actions"}
+        used = set()
+        for workflow in self.workflows.glob("*.yml"):
+            used.update(re.findall(r"secrets\.([A-Za-z_][A-Za-z0-9_]*)", workflow.read_text()))
+        self.assertEqual(used - {"GITHUB_TOKEN"}, listed)
+        for requirement in requirements:
+            if path := requirement["used_by"]:
+                self.assertTrue((self.repo / path).exists(), path)
+
+    def test_release_jobs(self):
+        if not self.languages:
+            return
+        text = (self.workflows / "release.yml").read_text()
+        self.assertIn("Require RELEASE_PLEASE_TOKEN", text)
+        self.assertNotIn("RELEASE_PLEASE_TOKEN || github.token", text)
+        self.assertIn('gh release edit "$tag" --draft=false', text)
+        jobs = yaml.safe_load(text)["jobs"]
+        self.assertEqual(jobs["release-please"]["permissions"], {})
+        if "publish-go" in jobs:
+            self.assertIn("publish-go", dependencies(jobs, "publish-release"))
+        # ADR 0008. A job that builds must not also sign or publish.
+        builds = (
+            r"\buv (build|run|sync)|\bpnpm\b|\bnpm (pack|install|ci|run)|"
+            r"\bgo (build|run|test|generate)|\bcargo (package|build|test)|\bcargo publish(?!.*--no-verify)"
+        )
+        for name, job in jobs.items():
+            with self.subTest(job=name):
+                if "write" in job["permissions"].values():
+                    for step in job["steps"]:
+                        self.assertNotRegex(step.get("run", ""), builds)
+                        self.assertNotIn("sbom-action", step.get("uses", ""))
+                if name.startswith("build-"):
+                    self.assertEqual(job["permissions"], {"contents": "read"})
+                    self.assertNotIn("environment", job)
+                    self.assertNotIn("secrets.", json.dumps(job))
+                for artifact in artifacts(job, "download-artifact"):
+                    producers = dependencies(jobs, name)
+                    self.assertTrue(
+                        any(artifact in artifacts(jobs[j], "upload-artifact") for j in producers),
+                        f"no dependency uploads {artifact}",
+                    )
+
+    def test_release_config(self):
+        if not self.languages:
+            return
+        config = json.loads((self.repo / "release-please-config.json").read_text())
+        self.assertIs(config["draft"], True)
+        self.assertIs(config["force-tag-creation"], True)
+        multi = len(self.languages) > 1
+        self.assertEqual(config["include-component-in-tag"], multi)
+        for lang in self.languages:
+            package = config["packages"][self.folder(lang)]
+            if multi:
+                self.assertEqual(package["component"], lang)
+            if lang == "go":
+                self.assertIs(package["bump-minor-pre-major"], True)
+                if multi:
+                    self.assertEqual(package["tag-separator"], "/")
+            else:
+                self.assertNotIn("bump-minor-pre-major", package)
+            if lang != "go" or not multi:
+                self.assertNotIn("tag-separator", package)
+            if lang == "python":
+                self.assertIn(
+                    f"@.name.value=='{self.answers['project_slug']}'", json.dumps(package["extra-files"])
+                )
+            else:
+                self.assertNotIn("extra-files", package)
+
+    def test_version_lists(self):
+        for lang in ("go", "python"):
+            if lang not in self.languages:
+                continue
+            major, floor = self.answers[f"{lang}_version"].split(".")
+            upper = self.answers.get(f"{lang}_max_version") or PROFILES[lang]["newest"]
+            high = max(int(floor), int(upper.split(".")[1]))
+            versions = json.loads(self.ci[lang]["with"][f"{lang}-versions"])
+            self.assertEqual(versions, [f"{major}.{i}" for i in range(int(floor), high + 1)])
+
+    def test_go(self):
+        if "go" not in self.languages:
+            return
+        module = (self.repo / self.folder("go") / "go.mod").read_text().splitlines()[0]
+        suffix = "/go" if len(self.languages) > 1 else ""
+        self.assertEqual(module, f"module github.com/example/demo-app{suffix}")
+        jobs = yaml.safe_load((self.workflows / "release.yml").read_text())["jobs"]
+        if not self.answers["publishes"]:
+            self.assertNotIn("publish-go", jobs)
+            return
+        setup = next(
+            step for step in jobs["build-go"]["steps"] if "actions/setup-go@" in step.get("uses", "")
+        )
+        self.assertEqual(setup["with"]["go-version"], PROFILES["go"]["newest"])
+        public = self.answers["visibility"] == "public"
+        publish = jobs["publish-go"]["steps"]
+        self.assertEqual(any("actions/attest@" in step.get("uses", "") for step in publish), public)
+        proxies = [step["env"]["GOPROXY"] for step in publish if "GOPROXY" in step.get("env", {})]
+        self.assertEqual(proxies, ["https://proxy.golang.org"] if public else [])
+
+    def test_typescript(self):
+        folder = self.repo / self.folder("typescript")
+        if "typescript" not in self.languages:
+            self.assertFalse((folder / "osv-scanner.toml").exists())
+            return
+        ignores = tomllib.loads((folder / "osv-scanner.toml").read_text())
+        for entry in ignores.get("IgnoredVulns", []):
+            self.assertIn("ignoreUntil", entry)
+        package = json.loads((folder / "package.json").read_text())
+        node = self.answers["node_version"]
+        self.assertEqual(self.ci["typescript"]["with"]["node-version"], node)
+        self.assertEqual(package["engines"]["node"], f">={node}")
+        self.assertEqual(package["devDependencies"]["@types/node"], f"^{node}.0.0")
+        oxlint = self.answers["ts_linter"] == "oxlint"
+        self.assertEqual((folder / "eslint.config.js").exists(), not oxlint)
+        config = folder / ".oxlintrc.json"
+        self.assertEqual(config.exists(), oxlint)
+        if oxlint:
+            # Oxlint accepts comments. The floating-promise probe exercises the rule.
+            self.assertIn('"typeAware": true', config.read_text())
+            self.assertIn("oxlint-tsgolint", package["devDependencies"])
+            self.assertNotIn("eslint", json.dumps(package))
+        else:
+            self.assertNotIn("oxlint", json.dumps(package))
+
+    def test_rust_license(self):
+        if "rust" not in self.languages:
+            return
+        folder = self.repo / self.folder("rust")
+        cargo = tomllib.loads((folder / "Cargo.toml").read_text())
+        licenses = tomllib.loads((folder / "deny.toml").read_text())["licenses"]
+        proprietary = "LicenseRef-Proprietary"
+        if self.answers["license"] == "Proprietary":
+            self.assertEqual(cargo["package"]["license"], proprietary)
+            self.assertEqual(
+                licenses["exceptions"], [{"crate": self.answers["project_slug"], "allow": [proprietary]}]
+            )
+            self.assertNotIn(proprietary, licenses["allow"])
+        else:
+            self.assertNotIn(proprietary, json.dumps([cargo, licenses]))
+
+    def test_automerge(self):
+        workflow = self.workflows / "dependabot-automerge.yml"
+        enabled = self.answers["visibility"] == "public" or self.answers["github_plan"] == "pro"
+        self.assertEqual(workflow.exists(), enabled)
+        if not enabled:
+            return
+        text = workflow.read_text()
+        self.assertIn(
+            """contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.metadata.outputs.update-type)""",
+            text,
+        )
+        for action in (
+            "anthropics/claude-code-action",
+            "googleapis/release-please-action",
+            "pypa/gh-action-pypi-publish",
+            "rust-lang/crates-io-auth-action",
+        ):
+            self.assertIn(f"!contains(steps.metadata.outputs.dependency-names, '{action}')", text)
+        self.assertIn("rules/branches/$BASE", text)
+        self.assertIn('gh pr merge --auto "--$method"', text)
+        self.assertNotIn("--squash", text)
+
+
+if __name__ == "__main__":
+    Rendered.repo = Path(sys.argv.pop(1))
+    unittest.main()
