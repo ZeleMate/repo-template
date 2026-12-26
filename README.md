@@ -94,9 +94,10 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | Visibility (public / private) | Public turns on GitHub's free CodeQL, secret scanning, private vuln reporting and attestations |
 | GitHub plan (free / pro) | Pro makes rulesets and environments work on private repos |
 | Licence | MIT / Apache-2.0 (with REUSE metadata) or proprietary |
-| Agentic app? | Adds the agentic threat model, `docs/agent-policy.md`, Inspect AI evals and the evals workflow |
-| Publishes releases? | Adds trusted-publishing jobs (PyPI / npm / crates.io) and, for Go, cross-compiled binaries on the GitHub release; attestations, immutable releases |
-| AI reviewers | Claude Code Action and/or CodeRabbit |
+| Agentic app? | Off by default. Adds the agentic threat model, `docs/agent-policy.md`, Inspect AI evals and the evals workflow |
+| Releases? | Off by default. Adds release-please, the changelog, SBOMs and the release-tag ruleset. It needs a token you create, and until that exists the release workflow fails on every push to `main`. Turn it on later with `copier update -d releases=true` ([ADR 0014](docs/adr/0014-releases-are-opt-in.md)) |
+| Publishes packages? | Asked when releases are on. Adds trusted-publishing jobs (PyPI / npm / crates.io) and, for Go, cross-compiled binaries on the GitHub release; attestations, immutable releases |
+| AI reviewers | Claude Code Action (default) and/or CodeRabbit |
 | Quality platform | none / SonarQube Cloud |
 | Toolchain details | Python version and type checker (pyright/mypy), Node LTS, TypeScript linter (Oxlint/ESLint), Rust toolchain and MSRV, minimum Go version and Go module path |
 
@@ -114,7 +115,7 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | Malicious packages | Dependabot malware alerts (manual toggle) + install cooldowns | Socket GitHub App |
 | Secrets | Gitleaks (pre-commit + full-history CI scan); GitHub push protection on public repos | TruffleHog, GitGuardian |
 | Dependency updates | Dependabot for packages, actions and pre-commit hooks, grouped weekly, 7-day cooldown (14 for package majors) | Renovate (`minimumReleaseAge`) |
-| Releases | release-please from Conventional Commit PR titles; SBOM (SPDX) attached | changesets for pnpm monorepos |
+| Releases (opt-in) | release-please from Conventional Commit PR titles; SBOM (SPDX) attached | changesets for pnpm monorepos |
 | Publishing | Built in jobs with no credentials, published by jobs that run no project code ([ADR 0008](docs/adr/0008-build-and-publish-in-separate-jobs.md)). OIDC trusted publishing: PyPI (PEP 740 attestations), npm (provenance on public), crates.io. Go: the tag is the release; binaries with `SHA256SUMS` (and attestations on public) on the GitHub release | None |
 | AI review | Claude Code Action (runs on your Claude subscription; posts with the job's own token, so no Claude GitHub App) and/or CodeRabbit (free on public repos) | GitHub Copilot code review (enable via ruleset; billed per review); Qodo PR-Agent (MIT, your own API key) |
 | Spec conformance | **Custom:** `spec-review` skill + read-only `code-reviewer` skill (a forked subagent) + `REVIEW.md` | Nothing on the market does this by default |

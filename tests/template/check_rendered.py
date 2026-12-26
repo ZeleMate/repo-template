@@ -36,6 +36,7 @@ class Rendered(unittest.TestCase):
     def setUpClass(cls):
         cls.answers = yaml.safe_load((cls.repo / ".copier-answers.yml").read_text())
         cls.languages = cls.answers["languages"]
+        cls.releases = cls.answers.get("releases", False)
         cls.workflows = cls.repo / ".github/workflows"
         cls.ci = yaml.safe_load((cls.workflows / "ci.yml").read_text())["jobs"]
 
@@ -140,7 +141,7 @@ class Rendered(unittest.TestCase):
                 )
                 if not claude:
                     self.assertNotIn("claude", json.dumps(updates))
-                self.assertEqual("release-credentials" in groups, bool(self.languages))
+                self.assertEqual("release-credentials" in groups, self.releases)
                 for group in {"claude-review", "release-credentials"} & set(groups):
                     # Dependabot takes the first group that matches, and one held-back action holds the whole PR.
                     self.assertLessEqual(
@@ -202,8 +203,30 @@ class Rendered(unittest.TestCase):
             if path := requirement["used_by"]:
                 self.assertTrue((self.repo / path).exists(), path)
 
+    def test_no_trace_of_releases_when_off(self):
+        """A leftover would fail on main, ask for a token, or name a file that isn't there (ADR 0014)."""
+        files = [
+            "CHANGELOG.md",
+            "release-please-config.json",
+            ".release-please-manifest.json",
+            ".github/workflows/release.yml",
+            *(["scripts/go-major-version.sh"] if "go" in self.languages else []),
+        ]
+        self.assertEqual([f for f in files if (self.repo / f).exists() != self.releases], [])
+        if self.releases:
+            return
+        tracked = subprocess.check_output(
+            ["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=self.repo, text=True
+        )
+        # One file for every repo each, and neither needs what it names to exist.
+        shared = {".github/workflows/dependabot-automerge.yml", ".coderabbit.yaml"}
+        for path in set(filter(None, tracked.split("\0"))) - shared:
+            with self.subTest(path=path):
+                text = (self.repo / path).read_text(errors="replace")
+                self.assertNotRegex(text, r"release-please|RELEASE_PLEASE|release\.yml|CHANGELOG|release-tags")
+
     def test_release_jobs(self):
-        if not self.languages:
+        if not self.releases:
             return
         text = (self.workflows / "release.yml").read_text()
         self.assertIn("Require RELEASE_PLEASE_TOKEN", text)
@@ -236,7 +259,7 @@ class Rendered(unittest.TestCase):
                     )
 
     def test_release_config(self):
-        if not self.languages:
+        if not self.releases:
             return
         config = json.loads((self.repo / "release-please-config.json").read_text())
         self.assertIs(config["draft"], True)
@@ -283,6 +306,8 @@ class Rendered(unittest.TestCase):
         module = (self.repo / self.folder("go") / "go.mod").read_text().splitlines()[0]
         suffix = "" if self.folder("go") == "." else "/go"
         self.assertEqual(module, f"module github.com/example/demo-app{suffix}")
+        if not self.releases:
+            return
         jobs = yaml.safe_load((self.workflows / "release.yml").read_text())["jobs"]
         if not self.answers["publishes"]:
             self.assertNotIn("publish-go", jobs)
