@@ -90,7 +90,7 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 
 | Area | Default | Alternatives you can swap in |
 |---|---|---|
-| CI | GitHub Actions. Every action is pinned to a commit SHA, `permissions: {}` by default, and a single `ci-ok` required check (pinned to the GitHub Actions app). Python runs on every supported minor version. CI and security are short caller workflows that call reusable workflows in the public `ZeleMate/workflows` repo, pinned to one release SHA ([ADR 0001](docs/adr/0001-centralise-ci-and-security-workflows.md)); their tools (pre-commit, diff-cover, Semgrep) are locked with hashes there. Dependabot automerges non-major updates once `ci-ok` is green, where the ruleset exists | None |
+| CI | GitHub Actions. Every action is pinned to a commit SHA, `permissions: {}` by default, and a single `ci-ok` required check (pinned to the GitHub Actions app). Python runs on every supported minor version. CI and security are short caller workflows that call reusable workflows in the public `ZeleMate/workflows` repo, pinned to one release SHA ([ADR 0001](docs/adr/0001-centralise-ci-and-security-workflows.md)); their tools (pre-commit, diff-cover, Semgrep) are locked with hashes there. Dependabot automerges non-major updates once `ci-ok` is green, where the ruleset exists. All of it also runs weekly on `main` ([ADR 0011](docs/adr/0011-run-the-whole-ci-weekly-on-main.md)) | None |
 | Your own CI jobs | `.github/workflows/ci-local.yml`: written once, never updated by the template, called by `ci.yml` and part of the merge gate | None |
 | Workflow linting | zizmor + actionlint (pre-commit and CI) | None |
 | Static analysis (security) | **Public:** CodeQL default setup. **Private:** Semgrep CE in CI, because CodeQL needs a paid add-on there | Semgrep AppSec Platform free tier (10 repos, cross-file); Opengrep (LGPL fork) |
@@ -137,7 +137,7 @@ Generate from `gh:ZeleMate/repo-template` as it is, or fork it and generate from
 
 **Forked.** You own the release cadence and the CI code. Fork both repos, then:
 
-1. Point the template at your copy of the workflows: the `uses:` lines in `template/.github/workflows/ci.yml.jinja` and `security.yml.jinja`, the `ZeleMate/workflows*` patterns in `template/.github/dependabot.yml.jinja`, and the action allowlist in `template/.github/settings-requirements.json.jinja`. The scripts that test and move the pin (`test-template.sh`, `check-central-pins.sh`, `bump-central-pin.sh`, and the plugin's `verify-generated.sh`) read the central repo from those `uses:` lines, so they follow without edits.
+1. Point the template at your copy of the workflows: the `uses:` lines in `template/.github/workflows/ci.yml.jinja`, the `ZeleMate/workflows*` patterns in `template/.github/dependabot.yml.jinja`, and the action allowlist in `template/.github/settings-requirements.json.jinja`. The scripts that test and move the pin (`test-template.sh`, `check-central-pins.sh`, `bump-central-pin.sh`, and the plugin's `verify-generated.sh`) read the central repo from those `uses:` lines, so they follow without edits.
 2. Change the canonical source in `skills/repo-new/references/template-source.md` and the owner in `.claude-plugin/`, if you use the plugin.
 3. Revisit the defaults in `copier.yml` (visibility, reviewers, quality platform).
 4. Run `./scripts/test-template.sh`, then tag a first release.

@@ -4,10 +4,17 @@ name: CI
 # to the same release SHA. Dependabot moves the pin through minor and patch releases; a major
 # arrives with a template update. This file is the template's: put jobs of your own in
 # ci-local.yml, which the `local` job below calls and the merge gate waits on.
+#
+# Weekly on main as well, for two things no push shows: a new advisory against unchanged code, and
+# Dependabot updates that merged on their own. GitHub starts no push workflow for a merge made with
+# GITHUB_TOKEN, so nothing else tests those together. Tuesday, after Dependabot's Monday updates.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "23 5 * * 2"
+  workflow_dispatch:
 
 permissions: {}
 
