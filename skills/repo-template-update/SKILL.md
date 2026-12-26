@@ -20,13 +20,13 @@ In a rollout (the `repo-template-maintain` skill), the user's yes to its plan is
 - `.copier-answers.yml` exists. If it doesn't, the repo was never generated from the template: use the `repo-adopt` skill instead.
 - Clean working tree, on a new branch: `git switch -c chore/template-<new-tag>`. Copier refuses to update a dirty tree, and the branch keeps the update reviewable.
 - `_src_path` resolves from this machine. If it's a local path that doesn't exist here, read the `repo-new` skill's `references/template-source.md` (in this plugin's `skills/` folder) and ask the user which remote to point it at.
-- Is the repo active again? A quiet repo has its weekly template check switched off by hand. Read the check's state:
+- Is the repo active again? A quiet repo has `quiet: true` in `.copier-answers.yml`. If so, ask, and on a yes add `-d quiet=false` to the update. A repo from before that question (up to v3.0.1) has its weekly template check switched off by hand instead. Read the check's state:
 
   ```bash
   gh api 'repos/{owner}/{repo}/actions/workflows/template-update.yml' --jq .state
   ```
 
-  On `disabled_manually`, ask whether the repo is active again, and only on a yes run `gh workflow enable template-update.yml`. In a rollout, don't ask, because a security fix mustn't make a quiet repo active. `disabled_inactivity` is GitHub's doing, after 60 idle days, and doesn't mean quiet: offer to enable the check. If the state can't be read (no remote, no `gh` login), say so and go on.
+  On `disabled_manually`, ask whether the repo is active again, and only on a yes run `gh workflow enable template-update.yml`. On a no, add `-d quiet=true` if the new version has the question. In a rollout, don't ask, because a security fix mustn't make a quiet repo active: keep it quiet. `disabled_inactivity` is GitHub's doing, after 60 idle days, and doesn't mean quiet: offer to enable the check. If the state can't be read (no remote, no `gh` login), say so and go on.
 
 ## 2. See what's coming
 
@@ -61,6 +61,10 @@ This runs the Copier version locked in the repo's `.copier/uv.lock`, which Depen
 To change an existing answer (say, the repo went public), pass it with `-d` too; the update then also re-renders everything that answer controls.
 
 **Write-once files don't follow.** The update never touches `AGENTS.md`, `README.md`, `CHANGELOG.md`, `SECURITY.md`, `docs/THREAT_MODEL.md`, `docs/agent-policy.md`, `docs/slo.md` and `ci-local.yml` once they exist (from the first release after v3.0.1). So change by hand what the answer changes in them. When a repo goes public, `SECURITY.md` must point to private vulnerability reporting instead of an email address.
+
+### Marking a repo quiet
+
+`-d quiet=true` rewrites the template's own `dependabot.yml` entries. Give each entry the repo added itself the same `interval: monthly` and the same `ignore` for majors. `-d quiet=false` is the way back: undo those too.
 
 ### Turning releases on or off
 

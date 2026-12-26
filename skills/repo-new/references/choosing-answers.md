@@ -44,6 +44,8 @@ The questions themselves (names, types, choices, defaults, validators) live in `
 
 **`agentic`** (bool, default false). Yes if the app calls an LLM or runs agents. Adds the OWASP LLM / Agentic Top 10 sections to the threat model, `docs/agent-policy.md`, an Inspect AI `evals/` suite and the evals workflow (mock model on PRs, and a real model when someone starts a run, which needs a spend-capped API key). Say no for plain libraries and services, otherwise they carry an eval suite and a policy for a model they don't call.
 
+**`quiet`** (bool, default false). For a repo nobody plans to change soon: routine updates come monthly without majors, CI's scheduled run is monthly, and the repo gets no template update issues. Security updates are unchanged. Leave it off for a new repo, because someone is about to work on it.
+
 **`releases`** (bool, default false; not asked for a baseline repo). Yes if the template should release the repo: release-please opens a release PR from the commit titles, and merging it writes the changelog, tags, and attaches an SBOM. It needs `RELEASE_PLEASE_TOKEN`, a token the user creates by hand, and until that exists `release.yml` fails on every push to `main`. So say yes only when the user wants releases soon. Turning it on later is `copier update -d releases=true`, then the token and another run of the bootstrap. `publishes: true` turns it on by itself.
 
 **`publishes`** (bool, default false; asked when `releases` is on). Yes only if packages go to PyPI / npm / crates.io, or, for Go, binaries go on the GitHub release (Go has no registry, so the tag is the release, and public modules install from it with `go install` either way). Adds OIDC trusted-publishing jobs, attestations, immutable releases and `docs/verify.md`.

@@ -182,6 +182,13 @@ publishes:
   default: false
   when: "[[ languages | length > 0 and releases ]]"
 
+quiet:
+  type: bool
+  help: >-
+    Is nobody planning to change this repo soon? A quiet repo gets security fixes as before, but routine
+    updates monthly, no major ones, and no template update issues. Change it when work starts again
+  default: false
+
 # ---------------------------------------------------------------- third-party services
 ai_reviewers:
   type: str

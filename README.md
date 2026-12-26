@@ -82,7 +82,7 @@ This runs the Copier version locked in the repo's `.copier/uv.lock`, which Depen
 
 A weekly workflow in each generated repo opens an issue when a new template tag exists. The issue has the release notes, what the repo needs beyond the update, and a due date, two weeks after the oldest release the repo hasn't taken. Once that date has passed, the workflow comments on the issue.
 
-To mark a repo quiet, so that it gets no more of these issues and rollouts leave it out, run `gh workflow disable template-update.yml` in it.
+When you stop working on a repo, mark it quiet with `copier update -d quiet=true`. It then gets routine updates and the scheduled CI run once a month instead of weekly, no major version updates, and no template issues, and rollouts leave it out. Security updates still come as soon as there's a fix. When work starts again, run `copier update -d quiet=false`. For a repo on v3.0.1 or older, `gh workflow disable template-update.yml` stops the issues and the rollouts, and changes nothing else.
 
 ## Questions you'll be asked
 
@@ -97,6 +97,7 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | Agentic app? | Off by default. Adds the agentic threat model, `docs/agent-policy.md`, Inspect AI evals and the evals workflow |
 | Releases? | Off by default. Adds release-please, the changelog, SBOMs and the release-tag ruleset. It needs a token you create, and until that exists the release workflow fails on every push to `main`. Turn it on later with `copier update -d releases=true` ([ADR 0014](docs/adr/0014-releases-are-opt-in.md)) |
 | Publishes packages? | Asked when releases are on. Adds trusted-publishing jobs (PyPI / npm / crates.io) and, for Go, cross-compiled binaries on the GitHub release; attestations, immutable releases |
+| Quiet? | Off by default. For a repo nobody is working on: monthly routine updates, no majors, no template issues; security updates are unchanged ([ADR 0015](docs/adr/0015-quiet-is-an-answer.md)) |
 | AI reviewers | Claude Code Action (default) and/or CodeRabbit |
 | Quality platform | none / SonarQube Cloud |
 | Toolchain details | Python version and type checker (pyright/mypy), Node LTS, TypeScript linter (Oxlint/ESLint), Rust toolchain and MSRV, minimum Go version and Go module path |

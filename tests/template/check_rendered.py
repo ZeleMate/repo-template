@@ -77,11 +77,13 @@ class Rendered(unittest.TestCase):
         self.assertEqual([f for f in omitted if (self.repo / f).exists()], [])
         self.assertEqual([f for f in required if not (self.repo / f).exists()], [])
 
-    def test_main_is_checked_weekly(self):
+    def test_main_is_checked_on_a_schedule(self):
         """An automerged update starts no push workflow, so only the schedule tests it on main."""
         workflow = yaml.safe_load((self.workflows / "ci.yml").read_text())
         triggers = workflow[True]  # YAML 1.1 reads the key `on` as true
-        self.assertEqual(len(triggers["schedule"]), 1)
+        # After Dependabot's day: Monday, or the 1st of the month in a quiet repo.
+        cron = "23 5 3 * *" if self.answers["quiet"] else "23 5 * * 2"
+        self.assertEqual(triggers["schedule"], [{"cron": cron}])
         self.assertIn("workflow_dispatch", triggers)
         # The schedule runs every job, the security scan included, so no second workflow repeats it.
         self.assertEqual({name for name, job in self.ci.items() if "if" in job}, {"ci-ok"})
@@ -130,8 +132,12 @@ class Rendered(unittest.TestCase):
             expected.add((PROFILES[language]["dependabot"]["ecosystem"], directory))
         self.assertCountEqual(keys, expected)  # also rejects duplicate managed ecosystems
 
+        quiet = self.answers["quiet"]
+        no_majors = {"dependency-name": "*", "update-types": ["version-update:semver-major"]}
         for update in updates:
             ecosystem = update["package-ecosystem"]
+            self.assertEqual(update["schedule"]["interval"], "monthly" if quiet else "weekly")
+            self.assertEqual(no_majors in update.get("ignore", []), quiet, ecosystem)
             if ecosystem == "github-actions":
                 groups = update["groups"]
                 claude = "claude" in self.answers["ai_reviewers"]
@@ -148,7 +154,8 @@ class Rendered(unittest.TestCase):
                         set(groups[group]["patterns"]), set(groups["actions"]["exclude-patterns"])
                     )
             if (
-                ecosystem == "npm"
+                not quiet  # it takes no major at all
+                and ecosystem == "npm"
                 and "typescript" in self.languages
                 and update["directory"] == ("/" if self.folder("typescript") == "." else "/typescript")
             ):
@@ -158,6 +165,10 @@ class Rendered(unittest.TestCase):
                 )
             else:
                 self.assertNotIn("@types/node", json.dumps(update))
+
+    def test_quiet_repo_has_no_template_check(self):
+        check = self.workflows / "template-update.yml"
+        self.assertEqual(check.exists(), not self.answers["quiet"])
 
     def test_agents_can_check_who_wrote_an_issue(self):
         # `gh issue view --json authorAssociation` fails: gh has that field for comments only.

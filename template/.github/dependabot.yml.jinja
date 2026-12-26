@@ -1,22 +1,31 @@
 version: 2
+[% if quiet %]
+# A quiet repo (the `quiet` answer): monthly, and no major version updates. Security updates ignore both and
+# come as soon as there is a fix. Work starts again with `copier update -d quiet=false`.
+[% endif %]
 updates:
-  # Copier for template-update.yml (.copier/uv.lock), locked apart from the app.
+  # Copier for template updates (.copier/uv.lock), locked apart from the app.
   - package-ecosystem: uv
     directory: /.copier
     schedule:
-      interval: weekly
+      interval: [[ 'monthly' if quiet else 'weekly' ]]
     cooldown:
       default-days: 7
     groups:
       ci-tools:
         patterns: ["*"]
+[% if quiet %]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+[% endif %]
     commit-message:
       prefix: ci
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: [[ 'monthly' if quiet else 'weekly' ]]
     # Third-party actions wait 7 days. The central workflows are our own, so they don't.
     cooldown:
       default-days: 7
@@ -40,7 +49,7 @@ updates:
         exclude-patterns: ["ZeleMate/workflows*"[% if 'claude' in ai_reviewers %], "anthropics/claude-code-action*"[% endif %][% if releases %], "googleapis/release-please-action*", "pypa/gh-action-pypi-publish*", "rust-lang/crates-io-auth-action*"[% endif %]]
     ignore:
       # A major central release needs caller edits, so it arrives with a template update.
-      - dependency-name: "ZeleMate/workflows*"
+      - dependency-name: "[[ '*' if quiet else 'ZeleMate/workflows*' ]]"
         update-types: ["version-update:semver-major"]
     commit-message:
       prefix: ci
@@ -49,12 +58,17 @@ updates:
   - package-ecosystem: pre-commit
     directory: /
     schedule:
-      interval: weekly
+      interval: [[ 'monthly' if quiet else 'weekly' ]]
     cooldown:
       default-days: 7
     groups:
       pre-commit-hooks:
         patterns: ["*"]
+[% if quiet %]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+[% endif %]
     commit-message:
       prefix: ci
 [% from 'includes/languages.jinja' import managed with context %]
@@ -66,14 +80,18 @@ updates:
   - package-ecosystem: [[ l.dependabot.ecosystem ]]
     directory: /[[ '' if l.dir == '.' else l.dir ]]
     schedule:
-      interval: weekly
+      interval: [[ 'monthly' if quiet else 'weekly' ]]
     cooldown:
       default-days: 7
       semver-major-days: 14
     groups:
       [[ l.dependabot.group ]]:
         update-types: [minor, patch]
-[% if l.id == 'typescript' %]
+[% if quiet %]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+[% elif l.id == 'typescript' %]
     ignore:
       # The major matches node_version and moves with it: `copier update -d node_version=N`.
       - dependency-name: "@types/node"
@@ -90,7 +108,7 @@ updates:
   - package-ecosystem: [[ eco ]]
     directory: /
     schedule:
-      interval: weekly
+      interval: [[ 'monthly' if quiet else 'weekly' ]]
     cooldown:
       default-days: 7
 [% if eco != 'docker' %]
@@ -99,6 +117,11 @@ updates:
     groups:
       [[ eco ]]-minor-patch:
         update-types: [minor, patch]
+[% if quiet %]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+[% endif %]
     commit-message:
       prefix: deps
 [% endfor %]

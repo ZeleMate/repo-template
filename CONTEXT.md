@@ -101,7 +101,7 @@ A generated repo whose maintainer plans to change what it does in the coming wee
 _Avoid_: maintained repo, live repo
 
 **Quiet repo**:
-A generated repo whose maintainer has no such plans; it may lag behind the template on purpose, and only has to take security fixes.
+A generated repo whose maintainer has no such plans; it may lag behind the template on purpose, and only has to take security fixes. The `quiet` answer says so, or, in a repo from before that question, a template check switched off by hand.
 _Avoid_: archived repo (that is read-only on GitHub), stale repo, abandoned repo
 
 **Unreadable setting**:

@@ -105,16 +105,18 @@ gh repo list <owner> --source --no-archived --limit 1000 --json nameWithOwner --
   answers=$(gh api "repos/$r/contents/.copier-answers.yml" -H 'Accept: application/vnd.github.raw' 2>&1) ||
     { case "$answers" in *"HTTP 404"*) ;; *) echo "$r can't be read: $answers" ;; esac; continue; }
   grep -qE '^_src_path: .*[:/]<owner>/repo-template(\.git)?$' <<<"$answers" || continue
+  if grep -qx 'quiet: true' <<<"$answers"; then echo "$r $(sed -n 's/^_commit: //p' <<<"$answers") quiet"; continue; fi
   echo "$r $(sed -n 's/^_commit: //p' <<<"$answers") $(gh api "repos/$r/actions/workflows/template-update.yml" --jq .state 2>&1)"
 done
 ```
 
-It prints each generated repo, its template version and the state of its weekly check, which says whether the repo is active:
+It prints each generated repo, its template version, and `quiet` or the state of its weekly check, which says whether the repo is active:
 
 | State | Meaning |
 |---|---|
 | `active` | Active repo: in the rollout |
-| `disabled_manually` | Quiet repo: left out, unless the release fixes an exploitable flaw that affects it |
+| `quiet` | Quiet repo (its `quiet` answer): left out, unless the release fixes an exploitable flaw that affects it |
+| `disabled_manually` | Quiet repo from before that question: left out, unless the release fixes an exploitable flaw that affects it |
 | `disabled_inactivity` | GitHub switched the schedule off after 60 idle days, which doesn't mean quiet. In the rollout, and the plan offers to enable the check again |
 | anything else, or an error | Unknown: list it in the plan and ask the user |
 
@@ -138,7 +140,7 @@ Work in a fresh clone in a scratch folder, not in the user's own checkout. That 
 - **You may** resolve conflicts, re-lock dependencies, run the local checks, wait for CI, and fix failures the update caused.
 - **You may not** fix what already fails on `main`, or accept a security risk, such as renewing an expired vulnerability ignore.
 - **An older update PR is still open:** replace it, so that each repo has at most one. Start the new branch from the old PR's last commit, which keeps its conflict decisions, merge `main` into it, and update to the new release. The new PR says what it supersedes. Then close the old one with a link to it.
-- **A quiet repo with the flaw** gets the full update, not a hand-patched fix, which would conflict with its next update. Leave its weekly check off.
+- **A quiet repo with the flaw** gets the full update, not a hand-patched fix, which would conflict with its next update. Keep it quiet: pass `-d quiet=true` if the new release has that question and the repo hasn't recorded it.
 
 When an update gets stuck:
 
