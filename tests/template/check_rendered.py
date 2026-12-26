@@ -172,6 +172,7 @@ class Rendered(unittest.TestCase):
         rules = (self.repo / "docs/agent-rules.md").read_text()
         for language in self.languages:
             self.assertIn(f"### {PROFILES[language]['name']}", rules)
+        self.assertEqual("ci-local.yml" in rules, not self.languages)  # else a baseline repo has no checks listed
 
     def test_guards(self):
         self.assertFalse((self.repo / ".claude/agents").exists())
