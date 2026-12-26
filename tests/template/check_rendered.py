@@ -12,6 +12,22 @@ import yaml
 
 PROFILES = json.loads((Path(__file__).resolve().parents[2] / "includes/languages.json").read_text())
 
+GITHUB_OWNED = ("actions/", "github/")
+
+
+def steps(workflow):
+    """Each step of a workflow, with its job."""
+    for job in workflow["jobs"].values():
+        for step in job.get("steps", []):
+            yield job, step
+
+
+def third_party(uses):
+    """owner/repo of an action that is neither GitHub's nor this repo's, else None."""
+    if not uses or uses.startswith(("./", "$/", *GITHUB_OWNED)):
+        return None
+    return "/".join(uses.split("@")[0].split("/")[:2])
+
 
 def dependencies(jobs, name):
     """Transitive needs of one release job. Actionlint also checks the job graph."""
@@ -39,6 +55,19 @@ class Rendered(unittest.TestCase):
         cls.releases = cls.answers.get("releases", False)
         cls.workflows = cls.repo / ".github/workflows"
         cls.ci = yaml.safe_load((cls.workflows / "ci.yml").read_text())["jobs"]
+        rendered = [yaml.safe_load(path.read_text()) for path in cls.workflows.glob("*.yml")]
+        cls.actions = {a for w in rendered for _, step in steps(w) if (a := third_party(step.get("uses")))}
+        cls.credentialed = {a for w in rendered for a in cls.handed_a_credential(w)}
+
+    @staticmethod
+    def handed_a_credential(workflow):
+        """Third-party actions that get a secret, or run in a job that can publish as this repo (OIDC)."""
+        for job, step in steps(workflow):
+            handed = json.dumps([workflow.get("env"), job.get("env"), step.get("env"), step.get("with")])
+            secrets = set(re.findall(r"secrets\.(\w+)", handed)) - {"GITHUB_TOKEN"}
+            oidc = job["permissions"].get("id-token") == "write"
+            if (action := third_party(step.get("uses"))) and (secrets or oidc):
+                yield action
 
     def folder(self, language):
         return "." if language == self.answers.get("root_language") else language
@@ -140,19 +169,19 @@ class Rendered(unittest.TestCase):
             self.assertEqual(no_majors in update.get("ignore", []), quiet, ecosystem)
             if ecosystem == "github-actions":
                 groups = update["groups"]
-                claude = "claude" in self.answers["ai_reviewers"]
-                self.assertEqual("claude-review" in groups, claude)
-                self.assertEqual(
-                    "anthropics/claude-code-action*" in groups["actions"]["exclude-patterns"], claude
-                )
-                if not claude:
+                if "claude" not in self.answers["ai_reviewers"]:
                     self.assertNotIn("claude", json.dumps(updates))
-                self.assertEqual("release-credentials" in groups, self.releases)
-                for group in {"claude-review", "release-credentials"} & set(groups):
-                    # Dependabot takes the first group that matches, and one held-back action holds the whole PR.
-                    self.assertLessEqual(
-                        set(groups[group]["patterns"]), set(groups["actions"]["exclude-patterns"])
-                    )
+                # Every other group holds back actions that are handed a credential. A group is there only
+                # when the repo calls one of them, and names all of them.
+                central = set(groups["central-workflows"]["patterns"])
+                own = {"central-workflows", "actions"}
+                held = [set(group["patterns"]) for name, group in groups.items() if name not in own]
+                for patterns in held:
+                    self.assertTrue(patterns & {f"{action}*" for action in self.credentialed}, patterns)
+                held = set().union(*held)
+                self.assertEqual({a for a in self.actions if f"{a}*" in held}, self.credentialed)
+                # Dependabot takes the first group that matches, and one held-back action holds the whole PR.
+                self.assertEqual(set(groups["actions"]["exclude-patterns"]), held | central)
             if (
                 not quiet  # it takes no major at all
                 and ecosystem == "npm"
@@ -385,13 +414,9 @@ class Rendered(unittest.TestCase):
             """contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.metadata.outputs.update-type)""",
             text,
         )
-        for action in (
-            "anthropics/claude-code-action",
-            "googleapis/release-please-action",
-            "pypa/gh-action-pypi-publish",
-            "rust-lang/crates-io-auth-action",
-        ):
-            self.assertIn(f"!contains(steps.metadata.outputs.dependency-names, '{action}')", text)
+        # The same names in every repo, so a repo can only check the ones it calls.
+        held = set(re.findall(r"&& !contains\(steps\.metadata\.outputs\.dependency-names, '([^']+)'\)", text))
+        self.assertEqual(held & self.actions, self.credentialed)
         self.assertIn("rules/branches/$BASE", text)
         self.assertIn('gh pr merge --auto "--$method"', text)
         self.assertNotIn("--squash", text)
