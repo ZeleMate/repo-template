@@ -82,6 +82,21 @@ class VerifyGenerated(unittest.TestCase):
         self.answers.unlink()
         self.verify(2, "No .copier-answers.yml")
 
+    def test_actionlint_paths_match_repo_relative_config_through_a_symlink(self):
+        alias = self.root / "alias"
+        alias.symlink_to(self.repo, target_is_directory=True)
+        self.env["PWD"] = str(alias)
+        (self.repo / ".github/actionlint.yaml").write_text("paths: {}\n")
+        lint = self.root / "bin/actionlint"
+        lint.unlink()
+        lint.write_text(
+            "#!/bin/sh\n"
+            'test "$*" = "-no-color -config-file .github/actionlint.yaml '
+            '.github/workflows/ci.yml .github/workflows/security.yml" && test -f "$4" && test -f "$5"\n'
+        )
+        lint.chmod(0o755)
+        self.verify(0, "ok   actionlint")
+
     def test_only_an_explicit_empty_list_is_a_baseline(self):
         self.verify(0, "a baseline repo")
         for value in ("[", "null", "''", "{}", "[null]", "[one, one]"):
