@@ -60,6 +60,8 @@ This runs the Copier version locked in the repo's `.copier/uv.lock`, which Depen
 
 To change an existing answer (say, the repo went public), pass it with `-d` too; the update then also re-renders everything that answer controls.
 
+**Write-once files don't follow.** The update never touches `AGENTS.md`, `README.md`, `CHANGELOG.md`, `SECURITY.md`, `docs/THREAT_MODEL.md`, `docs/agent-policy.md`, `docs/slo.md` and `ci-local.yml` once they exist (from the first release after v3.0.1). So change by hand what the answer changes in them. When a repo goes public, `SECURITY.md` must point to private vulnerability reporting instead of an email address.
+
 ### Go
 
 - **Raise the Go floor** with `-d go_version=1.N`, which rewrites `go.mod`'s `go` line and CI's version list together, then run `go mod tidy`. Never edit `go.mod`'s `go` line alone: CI's first leg runs that exact floor with `GOTOOLCHAIN=local` and fails.
@@ -71,6 +73,15 @@ To change an existing answer (say, the repo went public), pass it with `-d` too;
 - **v2.0.0 drops the `minimatch` override.** A repo that stays on ESLint also runs `pnpm update --lockfile-only eslint @eslint/js typescript-eslint cross-spawn`, because a plain re-lock keeps the old, vulnerable versions.
 - **Switch the linter** with `-d ts_linter=oxlint` (the default for new repos) or `-d ts_linter=eslint`. An update without it keeps the recorded linter. The switch swaps `eslint.config.js` and `.oxlintrc.json`, so carry the repo's own rules over, re-lock, and fix what `pnpm run lint` finds.
 
+### The first update past v3.0.1: `docs/agent-rules.md`
+
+The template's checks, conventions and security rules moved from `AGENTS.md` to `docs/agent-rules.md`, which every later update keeps current. `AGENTS.md` is the repo's own from then on, and this update leaves it as it is, with the old rules still in it. In the same PR:
+
+- Remove from `AGENTS.md` each rule and command that `docs/agent-rules.md` now has. Keep every one the repo added or worded differently on purpose.
+- Add the paragraph that points to `docs/agent-rules.md`, with its two rules, from a fresh render's `AGENTS.md` (step 5 makes one in `$scratch/new`).
+- Check that `CLAUDE.md` imports both files. If the repo has its own `CLAUDE.md`, add `@docs/agent-rules.md` under `@AGENTS.md`.
+- If the repo keeps its own `claude-review.yml`, name `docs/agent-rules.md` next to `AGENTS.md` in its prompt.
+
 ### Adding a language
 
 Pass every language the repo should have, not only the new one: `-d 'languages=[typescript, rust]'`. The languages it already has stay where they are, a repo's first language goes at the root, and the others get their own folder. The update writes the new language's lockfile, or prints the command to run when its toolchain isn't installed.
@@ -78,7 +89,7 @@ Pass every language the repo should have, not only the new one: `-d 'languages=[
 - **First check that the new version has the `root_language` question** (`git -C "$scratch/template.git" show <new-tag>:copier.yml | grep '^root_language:'`). Up to v3.0.1 it doesn't, and adding a language to a repo with one moves that one: Copier deletes its files at the root, edits included, without a conflict. Don't do it there; wait for a newer release. Up to v3.0.1 the lockfile isn't written either, so run the language's `lock` command yourself.
 - **Leave `root_language` out.** The update works it out, also for a repo from before the question existed. An answer that would move a language is refused, because Copier would delete the edits in its old folder.
 - **`.release-please-manifest.json` conflicts once the repo has made a release.** Keep the repo's version for each language it had, and `0.1.0` for the new one. Never take `0.1.0` for a language that has released.
-- **In a baseline repo, files it already had get conflict markers** where the template now writes one too: `README.md`, `CONTRIBUTING.md`, `package.json`, `src/`. Combine them, and move jobs that the language's CI now covers out of `ci-local.yml`.
+- **In a baseline repo, files it already had get conflict markers** where the template now writes one too: `CONTRIBUTING.md`, `package.json`, `src/`. Its own `README.md` is left alone. Combine them, and move jobs that the language's CI now covers out of `ci-local.yml`.
 - **Remove an `extra_ecosystems` entry that the new language covers in its own folder,** if the repo no longer has that manifest at the root.
 - **Re-apply the GitHub settings after the merge** (`repo-github-setup`): the release-tag ruleset covers the new language's tags only then.
 
@@ -127,7 +138,7 @@ uv run --no-build --project "$tools" copier copy --trust --defaults --quiet --sk
 done
 ```
 
-Give the second render the same `-d` answers as the update. Read the whole diff of each listed file (`git diff HEAD -- <file>`), not only where it conflicted, against what the template changed in it (`diff "$scratch/old/<file>" "$scratch/new/<file>"`).
+Give the second render the same `-d` answers as the update. A write-once file on the list wasn't updated: read what the template changed in it, and take what applies by hand. Read the whole diff of each other listed file (`git diff HEAD -- <file>`), not only where it conflicted, against what the template changed in it (`diff "$scratch/old/<file>" "$scratch/new/<file>"`).
 
 **Compare the permission rules, every time**, also when `.claude/settings.json` isn't on the list. This prints each template rule that the repo doesn't have in the same list:
 

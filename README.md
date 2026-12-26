@@ -68,7 +68,7 @@ uv run --no-build --project .copier copier update --trust --defaults --conflict 
 uv run --no-build --project .copier copier update --trust --defaults --conflict inline -d 'languages=[typescript, rust]'
 ```
 
-The first language goes at the root and later ones into their own folders. Nothing that's already there moves, and the new language's lockfile is written too. Files you already had under the same names, such as `README.md`, get conflict markers. The `repo-template-update` skill does this for you.
+The first language goes at the root and later ones into their own folders. Nothing that's already there moves, and the new language's lockfile is written too. Your `README.md` is left alone. Other files you already had under the same names, such as `package.json`, get conflict markers. The `repo-template-update` skill does this for you.
 
 **Needs a template release newer than v3.0.1.** Up to that one, adding a second language deletes the first one's files at the root, edits included.
 
@@ -105,6 +105,7 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | Area | Default | Alternatives you can swap in |
 |---|---|---|
 | CI | GitHub Actions. Every action is pinned to a commit SHA, `permissions: {}` by default, and a single `ci-ok` required check (pinned to the GitHub Actions app). Python runs on every supported minor version. CI and security are short caller workflows that call reusable workflows in the public `ZeleMate/workflows` repo, pinned to one release SHA ([ADR 0001](docs/adr/0001-centralise-ci-and-security-workflows.md)); their tools (pre-commit, diff-cover, Semgrep) are locked with hashes there. Dependabot automerges non-major updates once `ci-ok` is green, where the ruleset exists. All of it also runs weekly on `main` ([ADR 0011](docs/adr/0011-run-the-whole-ci-weekly-on-main.md)) | None |
+| Files that are yours | `AGENTS.md`, `README.md`, `CHANGELOG.md`, `SECURITY.md`, the threat model, the agent policy and the SLO doc: written once, never updated by the template, so they never conflict ([ADR 0013](docs/adr/0013-write-the-docs-a-repo-owns-once.md)) | None |
 | Your own CI jobs | `.github/workflows/ci-local.yml`: written once, never updated by the template, called by `ci.yml` and part of the merge gate | None |
 | Workflow linting | zizmor + actionlint (pre-commit and CI) | None |
 | Static analysis (security) | **Public:** CodeQL default setup. **Private:** Semgrep CE in CI, because CodeQL needs a paid add-on there | Semgrep AppSec Platform free tier (10 repos, cross-file); Opengrep (LGPL fork) |
@@ -117,7 +118,7 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 | Publishing | Built in jobs with no credentials, published by jobs that run no project code ([ADR 0008](docs/adr/0008-build-and-publish-in-separate-jobs.md)). OIDC trusted publishing: PyPI (PEP 740 attestations), npm (provenance on public), crates.io. Go: the tag is the release; binaries with `SHA256SUMS` (and attestations on public) on the GitHub release | None |
 | AI review | Claude Code Action (runs on your Claude subscription; posts with the job's own token, so no Claude GitHub App) and/or CodeRabbit (free on public repos) | GitHub Copilot code review (enable via ruleset; billed per review); Qodo PR-Agent (MIT, your own API key) |
 | Spec conformance | **Custom:** `spec-review` skill + read-only `code-reviewer` skill (a forked subagent) + `REVIEW.md` | Nothing on the market does this by default |
-| Agent config | `AGENTS.md` (canonical) + `CLAUDE.md` importing it; `.claude/settings.json` file rules and formatter hook; shell commands are left to the agent's own permission mode | None |
+| Agent config | `AGENTS.md` (yours, written once), `docs/agent-rules.md` (checks, conventions and security rules, kept current by the template) + `CLAUDE.md` importing both; `.claude/settings.json` file rules and formatter hook; shell commands are left to the agent's own permission mode | None |
 | Agentic app safety | Threat model keyed to OWASP LLM Top 10 2026 + Agentic Top 10; agent policy; Inspect AI evals (mock on PRs, real model when started by hand) | promptfoo |
 | Python | uv + `uv.lock` (7-day `exclude-newer`), Ruff, pyright/mypy strict, pytest + Hypothesis, coverage | None |
 | TypeScript | pnpm (7-day `minimumReleaseAge`, `trustPolicy`), type-aware Oxlint with the typescript-eslint strict rules ([ADR 0007](docs/adr/0007-oxlint-as-the-default-typescript-linter.md)), Prettier, Vitest + fast-check | ESLint + typescript-eslint strict (`ts_linter: eslint`) |

@@ -57,7 +57,7 @@ A failure here is a template bug or a missing tool, not something to patch in th
 Tell the user, briefly:
 
 - where the repo is and which answers shaped it (a short table);
-- what they got, grouped (CI, security scanning, releases, AI review, agent config, docs), naming the files worth opening first: `AGENTS.md`, `docs/SETUP.md`, `docs/THREAT_MODEL.md`, and for agentic apps `docs/agent-policy.md`;
+- what they got, grouped (CI, security scanning, releases, AI review, agent config, docs), naming the files worth opening first: `AGENTS.md` (theirs to fill in; the template's own rules are in `docs/agent-rules.md`), `docs/SETUP.md`, `docs/THREAT_MODEL.md`, and for agentic apps `docs/agent-policy.md`;
 - the next step: creating the GitHub repo and applying settings with the `repo-github-setup` skill, which runs the bootstrap script with a dry run first.
 
 Don't create the GitHub repo, push, or set secrets in this skill. Those are visible to others and the user should choose when.

@@ -229,6 +229,14 @@ parallel refused "${!REFUSED[@]}"
 # generated repo runs it: with the Copier locked in its own .copier (.github/tools through v2.3.0). With no local edits, the
 # updated repo must match a fresh copy with the same answers, apart from lockfiles (written at copy
 # time) and _commit. PREV_TAG=<tag> starts from another tag.
+OWN_FILES=(); while IFS= read -r f; do OWN_FILES+=("$f"); done < <(sed -n '/^_skip_if_exists:/,/^$/s/^  - //p' "$TEMPLATE/copier.yml")
+not_from_root=$(printf '%s\n' "${OWN_FILES[@]}" | grep -v '^/' || true)
+check "write-once files are named from the root (README.md would match every README.md)" test -z "$not_from_root"
+OWN_FILES=("${OWN_FILES[@]#/}")
+own_files_kept() { # in a repo whose last commit is from before the update
+  local changed; changed=$(git diff --name-only HEAD -- "${OWN_FILES[@]}")
+  [[ ${#OWN_FILES[@]} -gt 1 && -z $changed ]] || { echo "the update changed the repo's own files: $changed"; return 1; }
+}
 PREV_TAG="${PREV_TAG:-$(git -C "$TEMPLATE" describe --tags --abbrev=0 2>/dev/null || true)}"
 
 update_from_tag() (
@@ -239,6 +247,8 @@ update_from_tag() (
     cd "$OUT/$dir" &&
     git add -A && git -c user.name=t -c user.email=t@example.com commit -qm "generated at $PREV_TAG" &&
     update_generated "$dir" &&
+    # The repo's own files don't change in an update, so they differ from a fresh copy (ADR 0013).
+    own_files_kept && for f in "${OWN_FILES[@]}"; do [[ ! -f $f ]] || cp "$f" "$OUT/$fresh/$f" || return 1; done &&
     find "$OUT/$fresh" . -type d -empty -not -path '*/.git/*' -delete &&
     diff -r -x .git -x .venv -x node_modules -x uv.lock -x pnpm-lock.yaml -x Cargo.lock -x go.sum -x .copier-answers.yml "$OUT/$fresh" . &&
     echo "    ok   $name: copier update from $PREV_TAG matches a fresh copy"
@@ -261,8 +271,7 @@ grow_baseline() ( # no language -> TypeScript
   gen grow-base -d languages='[]' -d visibility=public -d agentic=false && cd "$OUT/grow-base" &&
     printf '# My own readme\n' > README.md && commit "own readme" || return 1
   update_generated grow-base -d languages='[typescript]' || return 1
-  grep -qx '# My own readme' README.md && grep -q '^<<<<<<<' README.md || { echo "own README.md lost"; return 1; }
-  git checkout -q --ours README.md && [[ -f pnpm-lock.yaml ]] && bash "$VERIFY" .
+  own_files_kept && [[ -f pnpm-lock.yaml ]] && grep -q '^### TypeScript' docs/agent-rules.md && bash "$VERIFY" .
 )
 grow_language() ( # TypeScript, from <ref> -> TypeScript and Rust, [extra update args...]
   local dir=$1 ref=$2; shift 2

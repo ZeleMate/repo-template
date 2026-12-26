@@ -12,7 +12,7 @@
   no separate column for any of those: a new language picks an id that works as all four.
 
   Fields (all strings unless noted):
-    name          display name (AGENTS.md headings)
+    name          display name (headings in docs/agent-rules.md)
     newest        the newest known version, Python and Go only: the top of the CI version list.
                   TypeScript tests the Node LTS major the repo picks (node_version) and Rust
                   builds with its pinned toolchain (rust_toolchain), both answers. Raise Go only
@@ -28,7 +28,7 @@
     release_type  release-please's release-type
     dependabot    {ecosystem, group}: the Dependabot entry for the language's folder
     checks        list of {name, run, fix?, tool?, if?}, in the order to run them. `run` is what
-                  CI and verify-generated.sh run; `fix` is the fixing form AGENTS.md shows
+                  CI and verify-generated.sh run; `fix` is the fixing form docs/agent-rules.md shows
                   instead, when there is one. `tool`: verify skips the check when that binary
                   is missing. `if`: {"<question>": "<answer>"}, the check applies only when
                   every listed answer matches.

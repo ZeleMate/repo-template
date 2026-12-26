@@ -68,6 +68,10 @@ _Avoid_: central version, workflow release
 A workflow the template writes into a generated repo in full, owned and edited there, and refreshed only through `copier update`.
 _Avoid_: local workflow, vendored workflow
 
+**Write-once file**:
+A file the template writes into a generated repo at the start and never updates, because the repo rewrites it. A rule that every repo has to get can't live in one.
+_Avoid_: seed file, starter file, unmanaged file
+
 **Merge gate**:
 The single required status check that decides whether a generated repo's change is green; it belongs to the caller workflow, not the central workflow repo.
 _Avoid_: ci-ok (that is its job name), required check, status gate
