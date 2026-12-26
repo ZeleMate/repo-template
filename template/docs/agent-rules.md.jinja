@@ -6,6 +6,10 @@ For every coding agent working in this repo. The repo template keeps this file c
 
 Run these before saying a change is done, and any that AGENTS.md adds. CI runs the same ones.
 
+[% if baseline %]
+The template manages no language in this repo, so its checks are the jobs in `.github/workflows/ci-local.yml`. AGENTS.md lists their commands.
+
+[% endif %]
 [% from 'includes/languages.jinja' import managed with context %]
 [# One block per managed language, from its profile's checks (includes/languages.json). #]
 [% for l in managed.values() %]
