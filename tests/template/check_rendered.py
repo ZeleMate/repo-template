@@ -66,6 +66,7 @@ class Rendered(unittest.TestCase):
             ".github/workflows/ci-local.yml",
             ".github/dependabot.yml",
             "AGENTS.md",
+            "docs/agent-rules.md",
             "CLAUDE.md",
             "SECURITY.md",
             ".pre-commit-config.yaml",
@@ -159,9 +160,17 @@ class Rendered(unittest.TestCase):
 
     def test_agents_can_check_who_wrote_an_issue(self):
         # `gh issue view --json authorAssociation` fails: gh has that field for comments only.
-        rules = (self.repo / "AGENTS.md").read_text()
+        rules = (self.repo / "docs/agent-rules.md").read_text()
         self.assertIn("association: .author_association", rules)
         self.assertNotIn("--json author,authorAssociation", rules)
+
+    def test_agents_load_the_managed_rules(self):
+        """AGENTS.md is the repo's own (ADR 0013), so only this file carries a rule change to every repo."""
+        self.assertIn("@docs/agent-rules.md\n", (self.repo / "CLAUDE.md").read_text())
+        self.assertIn("(docs/agent-rules.md)", (self.repo / "AGENTS.md").read_text())
+        rules = (self.repo / "docs/agent-rules.md").read_text()
+        for language in self.languages:
+            self.assertIn(f"### {PROFILES[language]['name']}", rules)
 
     def test_guards(self):
         self.assertFalse((self.repo / ".claude/agents").exists())
