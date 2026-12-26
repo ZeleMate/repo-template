@@ -42,12 +42,11 @@
   "endpoint": "repos/{repo}/actions/permissions", "method": "PUT",
   "body": {"enabled": true, "sha_pinning_required": true},
 }) %]
-[% set allowed = ["ZeleMate/*", "astral-sh/setup-uv@*"] %]
-[% if has_governance %][% set _ = allowed.append("dependabot/fetch-metadata@*") %][% endif %]
+[% from 'includes/actions.jinja' import allowed_patterns with context %]
 [% set _ = s.append({
   "name": "A selected-actions allowlist allows what the workflows call (else ci.yml fails at startup with no logs)",
   "endpoint": "repos/{repo}/actions/permissions/selected-actions",
-  "expect": {"patterns_allowed": allowed},
+  "expect": {"patterns_allowed": ["ZeleMate/*"] + allowed_patterns},
   "when": {"repos/{repo}/actions/permissions": {"allowed_actions": "selected"}},
 }) %]
 [% set _ = s.append({

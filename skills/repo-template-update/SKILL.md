@@ -162,7 +162,7 @@ Commit as `chore: update repo template to <new-tag>`. With the user's go-ahead, 
 - whether the GitHub settings may need re-applying after the merge. They may if the update changed `docs/SETUP.md`, `.github/settings-requirements.json` or `scripts/bootstrap-github.sh` (the `repo-github-setup` skill's audit shows it). Say it in your reply too
 - `Closes #<n>` for an open "Repo template update available" issue, and the PR it supersedes, if there is one
 
-If the repo restricts GitHub Actions to an allowlist (`gh api repos/<owner>/<repo>/actions/permissions` shows `allowed_actions: selected`), it must allow `ZeleMate/*`, `astral-sh/setup-uv@*` and `dependabot/fetch-metadata@*`, or `ci.yml` and `dependabot-automerge.yml` fail at startup with no logs. Changing the list is a repo setting: ask first. The `repo-github-setup` audit checks it.
+If the repo restricts GitHub Actions to an allowlist (`gh api repos/<owner>/<repo>/actions/permissions` shows `allowed_actions: selected`), it must allow every pattern under `patterns_allowed` in the updated `.github/settings-requirements.json`, or workflows such as `ci.yml` fail at startup with no logs. Through template v3.0.1 that list is incomplete, and older templates have no such file: then also allow everything else outside `actions/*` and `github/*` in the `uses:` lines of the repo's workflows and of the central workflows they call, and `oven-sh/setup-bun@*` for the Claude review. Changing the list is a repo setting: ask first. The `repo-github-setup` audit checks it.
 
 ## 7. Wait for CI
 

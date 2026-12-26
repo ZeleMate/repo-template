@@ -1,3 +1,4 @@
+[% from 'includes/actions.jinja' import never_automerge with context %]
 name: Dependabot automerge
 
 # Turns on auto-merge for Dependabot PRs that are minor or patch updates. The merge still waits
@@ -33,10 +34,9 @@ jobs:
       - name: Enable auto-merge for minor and patch updates
         if: >-
           contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.metadata.outputs.update-type)
-          && !contains(steps.metadata.outputs.dependency-names, 'anthropics/claude-code-action')
-          && !contains(steps.metadata.outputs.dependency-names, 'googleapis/release-please-action')
-          && !contains(steps.metadata.outputs.dependency-names, 'pypa/gh-action-pypi-publish')
-          && !contains(steps.metadata.outputs.dependency-names, 'rust-lang/crates-io-auth-action')
+[% for action in never_automerge %]
+          && !contains(steps.metadata.outputs.dependency-names, '[[ action ]]')
+[% endfor %]
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
