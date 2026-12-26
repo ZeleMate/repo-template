@@ -8,29 +8,42 @@
                       {name, why, patterns}. A group applies when the repo calls one of its actions, and
                       then names them all.
     never_automerge   the names of all those actions, the same in every repo
+    allowed_patterns  what a selected-actions allowlist has to allow for this repo, apart from GitHub's own
+                      actions (`actions/*`, `github/*`), which it allows by a switch, and the central
+                      workflow repo
 
   An action is held back when it is handed a credential, meaning a secret or a job that can publish as
   the repo (`id-token: write`): the merge gate never runs it, and the Claude review skips Dependabot's PRs.
 
   Fields:
     action     owner/repo
-    called     whether this repo's answers make it call the action
+    called     whether this repo's answers make it call the action, itself or through a central workflow.
+               claude-code-action calls setup-bun, and an allowlist applies to that too.
     held_back  its Dependabot group in `_groups`, when it is handed a credential
 
-  test-template.sh compares this with the `uses:` lines of the rendered workflows. The comment at the top
-  of dependabot-automerge.yml names the held-back actions for people, so a new one goes there too.
+  test-template.sh compares this with the `uses:` lines of the rendered workflows and of the central ones
+  they call. The comment at the top of dependabot-automerge.yml names the held-back actions for people, so
+  a new one goes there too.
 #]
 [% set _groups = {
   "claude-review": "Apart, because it never merges on its own (dependabot-automerge.yml).",
   "release-credentials": "Apart, because they hold the release credentials and never merge on their own either.",
 } %]
 [% set _actions = [
+  {"action": "astral-sh/setup-uv", "called": true},
+  {"action": "dependabot/fetch-metadata", "called": has_governance},
   {"action": "anthropics/claude-code-action", "called": 'claude' in ai_reviewers, "held_back": "claude-review"},
+  {"action": "oven-sh/setup-bun", "called": 'claude' in ai_reviewers},
   {"action": "googleapis/release-please-action", "called": releases, "held_back": "release-credentials"},
+  {"action": "anchore/sbom-action", "called": releases},
   {"action": "pypa/gh-action-pypi-publish", "called": publishes and 'python' in languages, "held_back": "release-credentials"},
   {"action": "rust-lang/crates-io-auth-action", "called": publishes and 'rust' in languages, "held_back": "release-credentials"},
+  {"action": "pnpm/action-setup", "called": 'typescript' in languages},
+  {"action": "taiki-e/install-action", "called": 'rust' in languages},
 ] %]
 [% set never_automerge = _actions | selectattr('held_back', 'defined') | map(attribute='action') | list %]
+[% set allowed_patterns = [] %]
+[% for a in _actions if a.called %][% set _ = allowed_patterns.append(a.action ~ "@*") %][% endfor %]
 [% set held_back_groups = [] %]
 [% for name, why in _groups.items() %]
 [% set members = _actions | selectattr('held_back', 'defined') | selectattr('held_back', 'equalto', name) | list %]

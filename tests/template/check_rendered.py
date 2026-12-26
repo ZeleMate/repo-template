@@ -1,6 +1,7 @@
 """Read-only assertions for one answer set. Run with the central workflow repo's tools."""
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -13,6 +14,9 @@ import yaml
 PROFILES = json.loads((Path(__file__).resolve().parents[2] / "includes/languages.json").read_text())
 
 GITHUB_OWNED = ("actions/", "github/")
+# The allowlist also applies to an action called inside another one, and no workflow here shows those.
+# So this stays a list: when a pin moves, look for `uses:` in the action.yml of a composite action.
+CALLED_INSIDE = {"anthropics/claude-code-action": "oven-sh/setup-bun"}
 
 
 def steps(workflow):
@@ -242,6 +246,27 @@ class Rendered(unittest.TestCase):
         for requirement in requirements:
             if path := requirement["used_by"]:
                 self.assertTrue((self.repo / path).exists(), path)
+
+    def test_allowlist_is_what_the_workflows_call(self):
+        """An action missing here fails a workflow at startup, while bootstrap --check finds no drift (#31)."""
+        requirements = json.loads((self.repo / ".github/settings-requirements.json").read_text())["settings"]
+        [listed] = [
+            r["expect"]["patterns_allowed"]
+            for r in requirements
+            if r.get("endpoint", "").endswith("/selected-actions")
+        ]
+        called, owners = set(self.actions), set()
+        for target in [job["uses"].split("@")[0] for job in self.ci.values() if "uses" in job]:
+            if target == "$/.github/workflows/ci-local.yml":
+                continue  # among the rendered workflows
+            owner, _, path = target.split("/", 2)
+            owners.add(owner)
+            central = yaml.safe_load((Path(os.environ["CENTRAL_DIR"]) / path).read_text())
+            for job in central["jobs"].values():
+                self.assertNotIn("uses", job, f"{target} calls another workflow: follow it here")
+            called.update(a for _, step in steps(central) if (a := third_party(step.get("uses"))))
+        called.update(CALLED_INSIDE[action] for action in called & set(CALLED_INSIDE))
+        self.assertCountEqual(listed, [f"{o}/*" for o in owners] + [f"{action}@*" for action in called])
 
     def test_no_trace_of_releases_when_off(self):
         """A leftover would fail on main, ask for a token, or name a file that isn't there (ADR 0014)."""
