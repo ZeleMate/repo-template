@@ -22,6 +22,7 @@ for t in git uv gh pnpm node cargo go; do printf '%-6s ' $t; command -v $t >/dev
 Read `copier.yml` for the exact keys and `references/choosing-answers.md` for what each answer changes. Copier's own prompts are interactive and you cannot answer a TTY, so collect the answers in chat and write them to a file.
 
 - Fill in what you can infer: author from `git config user.name`/`user.email`, `github_owner` from `gh api user --jq .login`, languages from what the user described.
+- If the stack isn't decided, don't make the user pick one: generate with `languages: []`. The repo gets its security, review and agent setup now, and each language is added later with `copier update` (the `repo-template-update` skill), without moving anything. If only part of the stack is certain, generate with that part.
 - Ask about what you cannot infer, all at once rather than one question per message. The ones that usually need asking are `visibility`, `github_plan` (only if private), `agentic` and `publishes`. Explain the consequence of each in a few words; the reference file has them.
 - Toolchain versions and linters: keep the defaults unless the user has a preference.
 - Before generating, show the final answers as a compact table and point out any combination from the "worth warning about" list.

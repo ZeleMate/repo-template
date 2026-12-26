@@ -34,7 +34,9 @@ def question_gaps(questions, records):
 def context(env, config, answers):
     # Copier leaves computed questions out of .copier-answers.yml. Render their
     # actual defaults in declaration order, including lang_dir and is_oss.
-    data = answers.copy()
+    # As in a new repo: no answers file of an earlier render to read (previous_dir).
+    env.filters["fileglob"] = lambda _: []
+    data = answers | {"_copier_conf": {"dst_path": "."}}
     for name, question in config.items():
         if name.startswith("_") or name in data or "default" not in question:
             continue

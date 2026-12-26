@@ -1,16 +1,18 @@
 [% from 'includes/languages.jinja' import profiles with context %]
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "include-component-in-tag": [[ 'true' if multi_lang else 'false' ]],
+  "include-component-in-tag": [[ 'false' if lang_dir.values() | list == ['.'] else 'true' ]],
   "draft": true,
   "force-tag-creation": true,
   "packages": {
 [% for l in languages %]
     "[[ lang_dir[l] ]]": {
       "release-type": "[[ profiles[l].release_type ]]",
-      "package-name": "[[ project_slug ]]"[% if multi_lang %],
-      "component": "[[ l ]]"[% endif %][% if l == 'go' %],
-      "bump-minor-pre-major": true[% if multi_lang %],
+      "package-name": "[[ project_slug ]]"[% if lang_dir[l] != '.' %],
+      "component": "[[ l ]]"[% elif languages | length > 1 %],
+      "include-component-in-tag": false,
+      "exclude-paths": [[ languages | reject('equalto', l) | list | to_json ]][% endif %][% if l == 'go' %],
+      "bump-minor-pre-major": true[% if lang_dir[l] != '.' %],
       "tag-separator": "/"[% endif %][% endif %][% if l == 'python' %],
       "extra-files": [
         {

@@ -24,6 +24,10 @@ _Avoid_: test case, fixture, scenario, sample repo
 A language named in the `languages` answer, for which the template writes and updates the toolchain, CI call and release config.
 _Avoid_: supported language, stack
 
+**Root language**:
+The managed language whose files sit at a generated repo's root; every other one has its own folder. A repo has one or none, and an update never moves a language.
+_Avoid_: main language, primary language
+
 **Language profile**:
 The facts the template holds about one managed language that more than one generated file needs: its toolchain, lock step, registry, Dependabot ecosystem and the checks a change must pass. Every file that names the language is written from it, and a generated repo carries the profiles of its own languages.
 _Avoid_: language config, toolchain settings, stack definition

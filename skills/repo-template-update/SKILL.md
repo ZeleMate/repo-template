@@ -71,7 +71,18 @@ To change an existing answer (say, the repo went public), pass it with `-d` too;
 - **v2.0.0 drops the `minimatch` override.** A repo that stays on ESLint also runs `pnpm update --lockfile-only eslint @eslint/js typescript-eslint cross-spawn`, because a plain re-lock keeps the old, vulnerable versions.
 - **Switch the linter** with `-d ts_linter=oxlint` (the default for new repos) or `-d ts_linter=eslint`. An update without it keeps the recorded linter. The switch swaps `eslint.config.js` and `.oxlintrc.json`, so carry the repo's own rules over, re-lock, and fix what `pnpm run lint` finds.
 
-### Changing `languages`, especially to `[]`
+### Adding a language
+
+Pass every language the repo should have, not only the new one: `-d 'languages=[typescript, rust]'`. The languages it already has stay where they are, a repo's first language goes at the root, and the others get their own folder. The update writes the new language's lockfile, or prints the command to run when its toolchain isn't installed.
+
+- **First check that the new version has the `root_language` question** (`git -C "$scratch/template.git" show <new-tag>:copier.yml | grep '^root_language:'`). Up to v3.0.1 it doesn't, and adding a language to a repo with one moves that one: Copier deletes its files at the root, edits included, without a conflict. Don't do it there; wait for a newer release. Up to v3.0.1 the lockfile isn't written either, so run the language's `lock` command yourself.
+- **Leave `root_language` out.** The update works it out, also for a repo from before the question existed. An answer that would move a language is refused, because Copier would delete the edits in its old folder.
+- **`.release-please-manifest.json` conflicts once the repo has made a release.** Keep the repo's version for each language it had, and `0.1.0` for the new one. Never take `0.1.0` for a language that has released.
+- **In a baseline repo, files it already had get conflict markers** where the template now writes one too: `README.md`, `CONTRIBUTING.md`, `package.json`, `src/`. Combine them, and move jobs that the language's CI now covers out of `ci-local.yml`.
+- **Remove an `extra_ecosystems` entry that the new language covers in its own folder,** if the repo no longer has that manifest at the root.
+- **Re-apply the GitHub settings after the merge** (`repo-github-setup`): the release-tag ruleset covers the new language's tags only then.
+
+### Removing a language, especially down to `[]`
 
 Copier deletes every file the old answers rendered and the new ones don't, even when the repo has rewritten it. Moving a repo to a baseline (`languages: []`) therefore deletes its `package.json` or `pyproject.toml`, `README.md`, `CONTRIBUTING.md`, `docs/dependencies.md`, `docs/runbooks/` and `.claude/rules/<language>.md`. Right after the update, list the deletions and restore the project's own files:
 
@@ -79,6 +90,8 @@ Copier deletes every file the old answers rendered and the new ones don't, even 
 git status --short | awk '$1 == "D" {print $2}'
 git checkout HEAD -- <each file the project still needs>
 ```
+
+The removed language's lockfile stays behind, because the template never rendered it. Delete it, unless the project still uses it: OSV-Scanner would go on scanning it.
 
 Then follow the `repo-adopt` skill's rule for `ci-local.yml`: move the repo's own CI jobs out of the old `ci.yml` into it, and take the template's `ci.yml` whole (and `security.yml`, up to v3.0.1). If the repo has no `.pre-commit-config.yaml`, copy the rendered one in, because the central `repo-lint` job runs it; exclude recorded output and other files the repo keeps byte-for-byte.
 

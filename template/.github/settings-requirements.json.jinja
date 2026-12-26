@@ -93,12 +93,12 @@
   "endpoint": "repos/{repo}/rulesets", "method": "POST", "key": {"name": "main"},
   "body_file": ".github/rulesets/main.json",
 }) %]
-[# The tags release-please creates: v1.2.3, or python-v1.2.3 and go/v1.2.3 in a multi-language repo
+[# The tags release-please creates: v1.2.3, or python-v1.2.3 and go/v1.2.3 for a language in a folder
    (release-please-config.json). Only full versions, so a repo may keep a moving v1 tag. Immutable
    releases don't replace this: they lock a tag only once its release is published. #]
 [% if languages %]
 [% set tags = [] %]
-[% for l in languages %][% set _ = tags.append("refs/tags/" ~ ((l ~ ("/" if l == "go" else "-")) if multi_lang else "") ~ "v*.*.*") %][% endfor %]
+[% for l in languages %][% set _ = tags.append("refs/tags/" ~ ((l ~ ("/" if l == "go" else "-")) if lang_dir[l] != "." else "") ~ "v*.*.*") %][% endfor %]
 [% set _ = s.append({
   "name": "Ruleset release-tags: a release tag can't be moved or deleted",
   "endpoint": "repos/{repo}/rulesets", "method": "POST", "key": {"name": "release-tags"},

@@ -59,6 +59,19 @@ cd my-project
 
 `--trust` is needed because the template runs local post-generation tasks: `uv lock`, `pnpm install --lockfile-only`, `cargo generate-lockfile`, `go mod tidy` and `chmod`. Nothing touches GitHub until you run the bootstrap script.
 
+### Adding a language later
+
+The stack doesn't have to be settled on day one. Generate with no language (`-d 'languages=[]'`), and add each one when you know it, on a clean branch. Name every language the repo should have, not only the new one:
+
+```bash
+uv run --no-build --project .copier copier update --trust --defaults --conflict inline -d 'languages=[typescript]'
+uv run --no-build --project .copier copier update --trust --defaults --conflict inline -d 'languages=[typescript, rust]'
+```
+
+The first language goes at the root and later ones into their own folders. Nothing that's already there moves, and the new language's lockfile is written too. Files you already had under the same names, such as `README.md`, get conflict markers. The `repo-template-update` skill does this for you.
+
+**Needs a template release newer than v3.0.1.** Up to that one, adding a second language deletes the first one's files at the root, edits included.
+
 **Pull template improvements into existing repos:**
 
 ```bash
@@ -75,7 +88,8 @@ To mark a repo quiet, so that it gets no more of these issues and rollouts leave
 
 | Question | Effect |
 |---|---|
-| Languages (Python / TypeScript / Rust / Go, or none) | One language: files at the root. Several: `python/`, `typescript/`, `rust/`, `go/` folders. None: a baseline repo that keeps its own stack and gets security scanning, Dependabot, the merge gate and agent config only ([ADR 0002](docs/adr/0002-baseline-repos-with-no-managed-language.md)) |
+| Languages (Python / TypeScript / Rust / Go, or none) | One language: files at the root. Several: `python/`, `typescript/`, `rust/`, `go/` folders. None: a baseline repo, which has no stack yet or keeps its own, and gets security scanning, Dependabot, the merge gate and agent config only ([ADR 0002](docs/adr/0002-baseline-repos-with-no-managed-language.md)). You can [add a language later](#adding-a-language-later) |
+| Root language | The managed language whose files sit at the repo root; every other one gets a folder. Default: the only language, or none when you pick several. It's recorded, so a language added later never moves the first ([ADR 0012](docs/adr/0012-a-language-never-moves.md)) |
 | Extra Dependabot ecosystems | Ecosystems at the repo root that the managed languages don't cover (pip, uv, npm, Bun, Cargo, Go modules, Docker) |
 | Visibility (public / private) | Public turns on GitHub's free CodeQL, secret scanning, private vuln reporting and attestations |
 | GitHub plan (free / pro) | Pro makes rulesets and environments work on private repos |

@@ -9,13 +9,13 @@ gen() { # dir, extra copier args... (REF=<tag> renders that template version ins
   git -C "$OUT/$dir" init -q -b main
 }
 
-# Run in a generated repo. Check ADR 0010's migration without leaving a .venv in the old folder.
+# Run in a generated repo: name, extra copier args... Check ADR 0010's migration without leaving a .venv in the old folder.
 update_generated() {
-  local tools=.copier
+  local name=$1 tools=.copier; shift
   if [[ ! -f $tools/pyproject.toml ]]; then tools=.github/tools; fi
-  cp "$tools/uv.lock" "$OUT/.lock-$1" &&
-    UV_PROJECT_ENVIRONMENT="$OUT/.venv-$1" uv run --no-build --locked --project "$tools" \
-      copier update --trust --defaults --quiet --conflict inline --vcs-ref HEAD &&
-    cmp "$OUT/.lock-$1" .copier/uv.lock &&
+  cp "$tools/uv.lock" "$OUT/.lock-$name" &&
+    UV_PROJECT_ENVIRONMENT="$OUT/.venv-$name" uv run --no-build --locked --project "$tools" \
+      copier update --trust --defaults --quiet --conflict inline --vcs-ref HEAD "$@" &&
+    cmp "$OUT/.lock-$name" .copier/uv.lock &&
     uv lock --check --project .copier
 }

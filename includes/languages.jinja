@@ -7,7 +7,7 @@
     [% from 'includes/languages.jinja' import profiles, managed, newest with context %]
   Both files sit outside template/, so Copier never renders them.
 
-  The id is also the language's folder in a multi-language repo, its CI job in ci.yml (the merge
+  The id is also the language's folder when it isn't at the root, its CI job in ci.yml (the merge
   gate lists `needs` by id), its release-please component and its release.yml outputs. There is
   no separate column for any of those: a new language picks an id that works as all four.
 

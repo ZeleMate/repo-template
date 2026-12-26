@@ -40,7 +40,7 @@ class Rendered(unittest.TestCase):
         cls.ci = yaml.safe_load((cls.workflows / "ci.yml").read_text())["jobs"]
 
     def folder(self, language):
-        return language if len(self.languages) > 1 else "."
+        return "." if language == self.answers.get("root_language") else language
 
     def test_baseline(self):
         if self.languages:
@@ -148,7 +148,7 @@ class Rendered(unittest.TestCase):
             if (
                 ecosystem == "npm"
                 and "typescript" in self.languages
-                and update["directory"] == ("/" if len(self.languages) == 1 else "/typescript")
+                and update["directory"] == ("/" if self.folder("typescript") == "." else "/typescript")
             ):
                 self.assertIn(
                     {"dependency-name": "@types/node", "update-types": ["version-update:semver-major"]},
@@ -231,19 +231,24 @@ class Rendered(unittest.TestCase):
         config = json.loads((self.repo / "release-please-config.json").read_text())
         self.assertIs(config["draft"], True)
         self.assertIs(config["force-tag-creation"], True)
-        multi = len(self.languages) > 1
-        self.assertEqual(config["include-component-in-tag"], multi)
+        self.assertCountEqual(config["packages"], [self.folder(lang) for lang in self.languages])
         for lang in self.languages:
             package = config["packages"][self.folder(lang)]
-            if multi:
+            in_folder = self.folder(lang) != "."
+            with_component = package.get("include-component-in-tag", config["include-component-in-tag"])
+            self.assertEqual(with_component, in_folder)
+            if in_folder:
                 self.assertEqual(package["component"], lang)
+            else:  # a commit in another language's folder doesn't release this one
+                others = [other for other in self.languages if other != lang]
+                self.assertEqual(package.get("exclude-paths", []), others)
             if lang == "go":
                 self.assertIs(package["bump-minor-pre-major"], True)
-                if multi:
+                if in_folder:
                     self.assertEqual(package["tag-separator"], "/")
             else:
                 self.assertNotIn("bump-minor-pre-major", package)
-            if lang != "go" or not multi:
+            if lang != "go" or not in_folder:
                 self.assertNotIn("tag-separator", package)
             if lang == "python":
                 self.assertIn(
@@ -266,7 +271,7 @@ class Rendered(unittest.TestCase):
         if "go" not in self.languages:
             return
         module = (self.repo / self.folder("go") / "go.mod").read_text().splitlines()[0]
-        suffix = "/go" if len(self.languages) > 1 else ""
+        suffix = "" if self.folder("go") == "." else "/go"
         self.assertEqual(module, f"module github.com/example/demo-app{suffix}")
         jobs = yaml.safe_load((self.workflows / "release.yml").read_text())["jobs"]
         if not self.answers["publishes"]:

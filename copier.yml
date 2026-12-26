@@ -1,6 +1,8 @@
 # Repo template — Copier configuration.
 # Delimiters are [[ ]] / [% %] so GitHub Actions' ${{ }} needs no escaping.
 _min_copier_version: "9.4"
+_external_data:
+  previous: .copier-answers.yml
 _subdirectory: template
 _answers_file: .copier-answers.yml
 _envops:
@@ -75,8 +77,9 @@ languages:
   type: str
   help: >-
     Managed languages: the template writes and updates their toolchain, CI and releases
-    (one = files at the root; several = one folder each). Pick none for a baseline repo
-    that keeps its own stack: it gets security scanning, Dependabot, the merge gate and agent config only
+    (one = files at the root; several = one folder each). Pick none for a baseline repo, which has
+    no stack yet or keeps its own: it gets security scanning, Dependabot, the merge gate and agent
+    config only. Add a language later with `copier update -d 'languages=[typescript]'`
   multiselect: true
   choices:
     Python: python
@@ -85,16 +88,42 @@ languages:
     Go: go
   default: [python]
 
-# Computed (not asked), here because questions below use them: Copier fills defaults in order.
-multi_lang:
-  type: bool
-  default: "[[ languages | length > 1 ]]"
+# Computed (not asked): the folder of each language the repo already has, from its last answers. Up to
+# v3.0.1 those don't name the root language: a single one was at the root, several had a folder each.
+# A new repo has no answers file, and reading a missing one prints a warning, so look for it first.
+previous_dir:
+  type: json
+  default: >-
+    [% set file = (_copier_conf.dst_path | string | replace('[', '[[]')) ~ '/.copier-answers.yml' %]
+    [% set previous = _external_data.previous if file | fileglob else {} %]
+    [% set old = previous.get('languages') or [] %]
+    [% set root = previous.root_language if 'root_language' in previous else (old[0] if old | length == 1 else '') %]
+    {[% for l in old %]"[[ l ]]": "[[ '.' if l == root else l ]]"[% if not loop.last %], [% endif %][% endfor %]}
   when: false
-# Each managed language's folder: its id when there are several, else the root.
+# Recorded, so that a language added later never moves one the repo has (ADR 0012). Copier can't move
+# files: it deletes the old ones, edits included, and writes the template's in the new folder.
+root_language:
+  type: str
+  help: >-
+    Managed language whose files sit at the repo root (python, typescript, rust or go); every other one
+    gets a folder. Empty = each gets a folder
+  default: >-
+    [% set kept = languages | select('in', previous_dir) | list %]
+    [%- for l in kept if previous_dir[l] == '.' %][[ l ]][% endfor %]
+    [%- if not kept and languages | length == 1 %][[ languages[0] ]][% endif %]
+  when: "[[ languages | length > 0 ]]"
+  validator: >-
+    [% if root_language and root_language not in languages %]Use one of this repo's languages ([[ languages | join(', ') ]]), or leave it empty[% endif %]
+    [%- for l in languages if l in previous_dir and previous_dir[l] != ('.' if l == root_language else l) %]
+    This would move [[ l ]] out of '[[ previous_dir[l] ]]', and Copier would delete your edits there. Leave root_language out to keep every language where it is.
+    [%- endfor %]
+
+# Computed (not asked), here because questions below use it: Copier fills defaults in order.
+# Each managed language's folder: the root for root_language, else its id.
 lang_dir:
   type: json
   default: >-
-    {[% for l in languages %]"[[ l ]]": "[[ l if languages | length > 1 else '.' ]]"[% if not loop.last %], [% endif %][% endfor %]}
+    {[% for l in languages %]"[[ l ]]": "[[ '.' if l == root_language else l ]]"[% if not loop.last %], [% endif %][% endfor %]}
   when: false
 
 extra_ecosystems:
@@ -240,7 +269,7 @@ go_module:
   help: >-
     Go module path (the module line in go.mod). A vanity path or another host works too;
     for v2 and later it ends in /vN
-  default: "github.com/[[ github_owner ]]/[[ repo_name ]][% if multi_lang %]/[[ lang_dir.go ]][% endif %]"
+  default: "github.com/[[ github_owner ]]/[[ repo_name ]][% if lang_dir.go != '.' %]/[[ lang_dir.go ]][% endif %]"
   when: "[[ 'go' in languages ]]"
   validator: >-
     [% if not (go_module.isascii() and go_module.replace('/', '').replace('.', '').replace('-', '').replace('_', '').replace('~', '').isalnum()) or '.' not in go_module.split('/')[0] %]Use a module path like github.com/owner/repo: no spaces, and a host with a dot first[% endif %]
@@ -280,12 +309,17 @@ _tasks:
 # Copier's lock was in .github/tools until ADR 0010. An update moves the template's files, but not
 # uv.lock, which a task writes. So carry the lock over, with its versions. The old .venv stays: Copier
 # may be running from it.
+#
+# The second one writes the lockfile of a language the update added; the tasks above lock only on copy.
 _migrations:
   - command: >-
       if [ ! -f .copier/uv.lock ]; then
       if [ -f .github/tools/uv.lock ]; then mv .github/tools/uv.lock .copier/uv.lock; fi &&
       uv lock --project .copier; fi
     when: "[[ _stage == 'after' ]]"
+  - command: >-
+      [% from 'includes/languages.jinja' import managed with context %][% for l in managed.values() %]if [ -d '[[ l.dir ]]' ] && [ ! -f '[[ l.dir ]]/[[ l.lockfile ]]' ]; then (cd '[[ l.dir ]]' && command -v [[ l.toolchain ]] >/dev/null && [[ l.lock ]]) || echo 'No [[ l.lockfile ]] yet: run [[ l.lock ]] in [[ l.dir ]]'; fi; [% endfor %]true
+    when: "[[ _stage == 'after' and languages | length > 0 ]]"
 
 _message_after_copy: |
   Generated [[ project_name ]].
