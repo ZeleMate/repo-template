@@ -209,11 +209,31 @@ class Rendered(unittest.TestCase):
         self.assertIn("association: .author_association", rules)
         self.assertNotIn("--json author,authorAssociation", rules)
 
+    def test_agent_commands_match_the_verifier(self):
+        rules = (self.repo / "docs/agent-rules.md").read_text()
+        commands = rules.split("## Commands\n", 1)[1].split("\n## ", 1)[0]
+        blocks = re.findall(r"^```bash\n(.*?)^```$", commands, re.MULTILINE | re.DOTALL)
+        profiles = json.loads((self.repo / ".github/language-profiles.json").read_text())
+        expected = []
+        for language in profiles["languages"]:
+            folder = language["dir"]
+            lines = [] if folder == "." else [f"cd {folder}"]
+            lines.extend(check["run"] for check in language["checks"])
+            expected.append(lines)
+        self.assertCountEqual([block.splitlines() for block in blocks], expected)
+        if not self.languages:
+            local = yaml.safe_load((self.workflows / "ci-local.yml").read_text())
+            self.assertIn("no-op", local["jobs"])
+            self.assertIn("no-op", commands)
+
     def test_agents_load_the_managed_rules(self):
         """AGENTS.md is the repo's own (ADR 0013), so only this file carries a rule change to every repo."""
         self.assertIn("@docs/agent-rules.md\n", (self.repo / "CLAUDE.md").read_text())
         self.assertIn("(docs/agent-rules.md)", (self.repo / "AGENTS.md").read_text())
         rules = (self.repo / "docs/agent-rules.md").read_text()
+        self.assertEqual("(agent-policy.md)" in rules, self.answers["agentic"])
+        for link in re.findall(r"\]\(([^)#]+\.md)\)", rules):
+            self.assertTrue((self.repo / "docs" / link).is_file(), link)
         for language in self.languages:
             self.assertIn(f"### {PROFILES[language]['name']}", rules)
         self.assertEqual("ci-local.yml" in rules, not self.languages)  # else a baseline repo has no checks listed
