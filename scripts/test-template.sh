@@ -230,6 +230,9 @@ parallel refused "${!REFUSED[@]}"
 # updated repo must match a fresh copy with the same answers, apart from lockfiles (written at copy
 # time) and _commit. PREV_TAG=<tag> starts from another tag.
 OWN_FILES=(); while IFS= read -r f; do OWN_FILES+=("$f"); done < <(sed -n '/^_skip_if_exists:/,/^$/s/^  - //p' "$TEMPLATE/copier.yml")
+not_from_root=$(printf '%s\n' "${OWN_FILES[@]}" | grep -v '^/' || true)
+check "write-once files are named from the root (README.md would match every README.md)" test -z "$not_from_root"
+OWN_FILES=("${OWN_FILES[@]#/}")
 own_files_kept() { # in a repo whose last commit is from before the update
   local changed; changed=$(git diff --name-only HEAD -- "${OWN_FILES[@]}")
   [[ ${#OWN_FILES[@]} -gt 1 && -z $changed ]] || { echo "the update changed the repo's own files: $changed"; return 1; }
