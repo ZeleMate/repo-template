@@ -294,16 +294,17 @@ is_oss:
 
 # Written once, and then the repo's own: the local CI workflow (ADR 0002) and the docs every repo rewrites
 # (ADR 0013). A later change to one of these reaches new repos only, so a rule that every repo has to get
-# belongs in docs/agent-rules.md.
+# belongs in docs/agent-rules.md. These are .gitignore patterns: without the leading slash, README.md would
+# also match docs/runbooks/README.md.
 _skip_if_exists:
-  - .github/workflows/ci-local.yml
-  - AGENTS.md
-  - CHANGELOG.md
-  - README.md
-  - SECURITY.md
-  - docs/THREAT_MODEL.md
-  - docs/agent-policy.md
-  - docs/slo.md
+  - /.github/workflows/ci-local.yml
+  - /AGENTS.md
+  - /CHANGELOG.md
+  - /README.md
+  - /SECURITY.md
+  - /docs/THREAT_MODEL.md
+  - /docs/agent-policy.md
+  - /docs/slo.md
 
 # ---------------------------------------------------------------- post-generation (local only)
 _tasks:
