@@ -6,6 +6,8 @@ This spec covers the changes to the `repo-template-maintain` and `repo-template-
 
 Terms (template release, generated repo, active repo, quiet repo, template lag, rollout) are defined in [CONTEXT.md](../../CONTEXT.md).
 
+_Changed later: a repo is marked quiet with the `quiet` answer. A check disabled by hand still counts in a repo from before that question ([ADR 0015](../adr/0015-quiet-is-an-answer.md))._
+
 It comes from the map [Generated repos keep up with the template](https://github.com/ZeleMate/repo-template/issues/136). Each section names the closed tickets it comes from. A point marked _Settled in this spec_ is one the tickets left open, and the maintainer confirmed it. The research on unattended updates, which this design doesn't use, is in [template-update-pr-automation.md](../research/template-update-pr-automation.md).
 
 There is no ADR, because the process is text in two skills and one copied workflow, and is easy to change.

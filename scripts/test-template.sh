@@ -46,7 +46,7 @@ GO_NEWEST=$(jq -er .go.newest "$TEMPLATE/includes/languages.json")
 
 answer_set py         update  -d languages='[python]' -d ai_reviewers='[claude, coderabbit]' -d visibility=public -d agentic=true -d publishes=true
 answer_set ts         -       -d languages='[typescript]' -d visibility=private -d agentic=false
-answer_set ts-eslint  -       -d languages='[typescript]' -d ts_linter=eslint -d node_version=24 -d agentic=false
+answer_set ts-eslint  -       -d languages='[typescript]' -d quiet=true -d ts_linter=eslint -d node_version=24 -d agentic=false
 answer_set rs         -       -d languages='[rust]' -d visibility=public -d publishes=true -d agentic=false
 answer_set go         -       -d languages='[go]' -d visibility=public -d publishes=true -d agentic=false
 # The floor at the newest Go, so CI has one leg.
@@ -57,7 +57,7 @@ answer_set multi      update  -d languages='[python, typescript, rust, go]' -d t
 answer_set root-ts    -       -d languages='[typescript, rust]' -d root_language=typescript -d releases=true -d visibility=public -d agentic=false
 answer_set root-go    -       -d languages='[python, go]' -d root_language=go -d visibility=public -d agentic=false -d publishes=true
 answer_set base-pub   update  -d languages='[]' -d ai_reviewers='[claude, coderabbit]' -d visibility=public -d agentic=true -d extra_ecosystems='[bun, docker]'
-answer_set base-priv  -       -d languages='[]' -d visibility=private -d agentic=false -d ai_reviewers='[]' -d extra_ecosystems='[pip, npm, cargo, gomod]'
+answer_set base-priv  -       -d languages='[]' -d quiet=true -d visibility=private -d agentic=false -d ai_reviewers='[]' -d extra_ecosystems='[pip, npm, cargo, gomod]'
 # One extra ecosystem that collides with a managed one (uv) and one that doesn't (docker).
 answer_set py-extra   -       -d languages='[python]' -d agentic=false -d extra_ecosystems='[uv, docker]'
 # A repo name with capitals and an underscore, and a capped Python range.

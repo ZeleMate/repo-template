@@ -2,7 +2,7 @@ name: Dependabot automerge
 
 # Turns on auto-merge for Dependabot PRs that are minor or patch updates. The merge still waits
 # for the merge gate (ci-ok), which the ruleset requires. GitHub starts no push workflow for a merge made
-# with GITHUB_TOKEN, so ci.yml's weekly run is what tests the merged result on main. Anything else stays manual, and so does every
+# with GITHUB_TOKEN, so ci.yml's scheduled run is what tests the merged result on main. Anything else stays manual, and so does every
 # third-party action that is handed a credential, because the merge gate never runs it and the Claude
 # review skips Dependabot's PRs: claude-code-action (the Claude token), release-please-action
 # (RELEASE_PLEASE_TOKEN) and the PyPI and crates.io publishers (they publish as this repo).
