@@ -158,7 +158,7 @@ _From [Centralise the workflows, and which ones?](https://github.com/ZeleMate/re
 | File in the generated repo | Kind | Why it stays |
 |---|---|---|
 | `ci.yml` | caller workflow + merge gate | Calls central CI. Owns `ci-ok` and any local jobs |
-| `security.yml` | caller workflow | Keeps the weekly schedule |
+| `security.yml` | caller workflow | Keeps the weekly schedule. Dropped later: `ci.yml` runs weekly instead ([ADR 0011](../adr/0011-run-the-whole-ci-weekly-on-main.md)) |
 | `release.yml` | copied workflow | PyPI trusted publishing and PEP 740 attestations can't run from a reusable workflow (the PyPI publisher must be the called workflow in the caller repo). npm is unproven from one. A mistake costs most here |
 | `claude-review.yml` | copied workflow | Small. Its trust boundary is easier to audit in place. `REVIEW.md` is the real lever |
 | `evals.yml` | copied workflow | Tied to the repo's own `evals/run.py` |

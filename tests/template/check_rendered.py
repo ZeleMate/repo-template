@@ -64,7 +64,6 @@ class Rendered(unittest.TestCase):
         required = [
             ".github/workflows/ci.yml",
             ".github/workflows/ci-local.yml",
-            ".github/workflows/security.yml",
             ".github/dependabot.yml",
             "AGENTS.md",
             "CLAUDE.md",
@@ -75,6 +74,17 @@ class Rendered(unittest.TestCase):
         ]
         self.assertEqual([f for f in omitted if (self.repo / f).exists()], [])
         self.assertEqual([f for f in required if not (self.repo / f).exists()], [])
+
+    def test_main_is_checked_weekly(self):
+        """An automerged update starts no push workflow, so only the schedule tests it on main."""
+        workflow = yaml.safe_load((self.workflows / "ci.yml").read_text())
+        triggers = workflow[True]  # YAML 1.1 reads the key `on` as true
+        self.assertEqual(len(triggers["schedule"]), 1)
+        self.assertIn("workflow_dispatch", triggers)
+        # The schedule runs every job, the security scan included, so no second workflow repeats it.
+        self.assertEqual({name for name, job in self.ci.items() if "if" in job}, {"ci-ok"})
+        self.assertIn("security", self.ci)
+        self.assertFalse((self.workflows / "security.yml").exists())
 
     def test_documentation(self):
         proprietary = self.answers["license"] == "Proprietary"

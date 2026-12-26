@@ -80,7 +80,7 @@ git status --short | awk '$1 == "D" {print $2}'
 git checkout HEAD -- <each file the project still needs>
 ```
 
-Then follow the `repo-adopt` skill's rule for `ci-local.yml`: move the repo's own CI jobs out of the old `ci.yml` into it, and take the template's `ci.yml` and `security.yml` whole. If the repo has no `.pre-commit-config.yaml`, copy the rendered one in, because the central `repo-lint` job runs it; exclude recorded output and other files the repo keeps byte-for-byte.
+Then follow the `repo-adopt` skill's rule for `ci-local.yml`: move the repo's own CI jobs out of the old `ci.yml` into it, and take the template's `ci.yml` whole (and `security.yml`, up to v3.0.1). If the repo has no `.pre-commit-config.yaml`, copy the rendered one in, because the central `repo-lint` job runs it; exclude recorded output and other files the repo keeps byte-for-byte.
 
 ## 4. Resolve conflicts
 

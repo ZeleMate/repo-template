@@ -204,7 +204,7 @@ def pre_commit(checks: Checks, central: Path, tools: list, scratch: Path) -> Non
 
 
 def check_semgrep(checks: Checks, ci: dict, tools: list) -> None:
-    # A generated repo may enable scanning on pushes, on the weekly schedule, or both.
+    # Up to template v3.0.1 a separate security.yml held the weekly scan, with its own setting.
     weekly = checks.repo / ".github/workflows/security.yml"
     try:
         callers = [ci]
