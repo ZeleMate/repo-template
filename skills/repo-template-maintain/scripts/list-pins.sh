@@ -77,7 +77,7 @@ copier_latest=$(curl -fsS https://pypi.org/pypi/copier/json 2>/dev/null | jq -r 
 copier_floor=$(grep -oE '"copier>=[0-9][0-9.]*"' template/.copier/pyproject.toml.jinja | grep -oE '[0-9][0-9.]*')
 row tool "copier (.copier floor)" "${copier_floor:-?}" "${copier_latest:-?}" "template/.copier/pyproject.toml.jinja"
 skill_pins=$(grep -rhoE 'uvx .*copier@[0-9][0-9.]*' skills | sed 's/.*@//' | sort -u | paste -sd, -)
-row tool "copier (skills' uvx pin)" "${skill_pins:-?}" "${copier_latest:-?}" "skills/{repo-new,repo-adopt,repo-template-update}/SKILL.md (one version, at or above the floor)"
+row tool "copier (skills' uvx pin)" "${skill_pins:-?}" "${copier_latest:-?}" "skills/{repo-new,repo-adopt,repo-template-update} (SKILL.md and compare-update.sh: one version, at or above the floor)"
 min_copier=$(sed -nE 's/^_min_copier_version: *"?([0-9.]+)"?.*/\1/p' copier.yml)
 row tool "copier (_min_copier_version)" "${min_copier:-?}" "-" "copier.yml (raise only for a new Copier feature; at most ${copier_floor:-the tools floor})"
 

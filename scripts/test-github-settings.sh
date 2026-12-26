@@ -109,6 +109,9 @@ t_compliant() {
 }
 check "a compliant public repo has no drift, whatever extra fields and rule order GitHub answers with" t_compliant
 
+# The patterns a repo's selected-actions allowlist needs, as a JSON array.
+allowlist() { jq -c '.settings[] | select(.endpoint // "" | endswith("/selected-actions")) | .expect.patterns_allowed' "$1/.github/settings-requirements.json"; }
+
 t_drift() {
   local gh; gh=$(state drift \
     repos/example/demo-app '.allow_merge_commit = true | .security_and_analysis.secret_scanning_push_protection.status = "disabled"' \
@@ -116,7 +119,7 @@ t_drift() {
     repos/example/demo-app/rulesets/4101 '.rules |= map(select(.type != "required_status_checks"))' \
     repos/example/demo-app/environments/release/deployment-branch-policies '.total_count = 0 | .branch_policies = []' \
     repos/example/demo-app/actions/permissions '.allowed_actions = "selected"' \
-    repos/example/demo-app/actions/permissions/selected-actions '{github_owned_allowed: true, verified_allowed: false, patterns_allowed: ["astral-sh/setup-uv@*", "dependabot/fetch-metadata@*"]}' \
+    repos/example/demo-app/actions/permissions/selected-actions '{github_owned_allowed: true, verified_allowed: false, patterns_allowed: '"$(allowlist "$OUT/pub")"' | map(select(. != "ZeleMate/*"))}' \
     repos/example/demo-app/actions/secrets '.secrets |= map(select(.name != "RELEASE_PLEASE_TOKEN"))')
   gh_run "$gh" "$OUT/pub" --check
   rc_is 1 && drift_count 7 && has "DRIFT FOUND" \
@@ -129,6 +132,22 @@ t_drift() {
     && has "DRIFT RELEASE_PLEASE_TOKEN is not set: release.yml fails on every push to main until it is set (see docs/SETUP.md) or the workflow is disabled (gh workflow disable release.yml)"
 }
 check "each kind of drift is reported once, and nothing else is" t_drift
+
+t_allowlist() {
+  local gh p want ep=repos/example/demo-app/actions/permissions
+  want=$(allowlist "$OUT/pub")
+  gh=$(state allowlist $ep '.allowed_actions = "selected"' $ep/selected-actions "{patterns_allowed: ($want + [\"example/own@*\"])}")
+  gh_run "$gh" "$OUT/pub" --check
+  rc_is 0 && has "NO DRIFT" && has "✓ patterns_allowed" || return 1
+  # The list from before the release and review actions were on it: their workflows can't start.
+  gh=$(state allowlist $ep '.allowed_actions = "selected"' $ep/selected-actions '{patterns_allowed: ["ZeleMate/*", "astral-sh/setup-uv@*", "dependabot/fetch-metadata@*"]}')
+  gh_run "$gh" "$OUT/pub" --check
+  rc_is 1 && drift_count 5 || return 1
+  for p in anthropics/claude-code-action oven-sh/setup-bun googleapis/release-please-action anchore/sbom-action pypa/gh-action-pypi-publish; do
+    has "DRIFT patterns_allowed lacks $p@*" || return 1
+  done
+}
+check "a selected-actions allowlist must allow every action the workflows call, and may allow more" t_allowlist
 
 t_unreadable() {
   local gh; gh=$(state unreadable \

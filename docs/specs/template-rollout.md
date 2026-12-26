@@ -128,16 +128,11 @@ The skill still works on its own in one repo, with its own go-ahead before the p
 
 **Is the repo active again?** (step 1) Read the weekly check's state, as in section 2. If it's `disabled_manually`, ask whether the repo is active again, and run `gh workflow enable template-update.yml` only on a yes. Don't ask in a rollout, because a security fix mustn't make a quiet repo active. If the state can't be read (no remote, no `gh` login), say so and go on.
 
-**Read what both sides changed** (new step after the conflicts). A merge can be clean and still wrong, and nothing marks those files. Render the old and the new version with the repo's answers and list every file that the template changed and the repo had changed too:
+**Read what both sides changed** (new step after the conflicts). A merge can be clean and still wrong, and nothing marks those files. The skill's `scripts/compare-update.sh` renders the old and the new version and lists every file that the template changed and the repo had changed too.
 
-```bash
-uv run --no-build --project .copier copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <old-tag> --data-file .copier-answers.yml <src> <scratch>/old
-uv run --no-build --project .copier copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <new-tag> --data-file .copier-answers.yml <src> <scratch>/new
-```
+A file is on the list if `old` and `new` differ in it, and the repo's version before the update exists and isn't the same as in `old`. Read the whole diff of each one, not only the conflicts. On DeepSeek-demo-implementation's update from v1.1.3 to v2.1.2 this gives 9 files. The old render takes the answers from before the update (`git show HEAD:.copier-answers.yml`), and the new one takes the updated answers from the working tree. Some defaults follow from the repo's previous answers (`root_language`, `releases`), so a fresh render from the old answers would differ from what the update wrote.
 
-A file is on the list if `old` and `new` differ in it, and the repo's version before the update exists and isn't the same as in `old`. Read the whole diff of each one, not only the conflicts. On DeepSeek-demo-implementation's update from v1.1.3 to v2.1.2 this gives 9 files. Both renders take the answers from before the update (`git show HEAD:.copier-answers.yml`), and the second also takes the new answers with `-d`.
-
-**Compare the permission rules, every time.** For each `deny`, `ask` and `allow` rule in `<scratch>/new/.claude/settings.json`, check that the repo's file has it in the same list. Each rule that is missing or in another list is either a choice the repo made earlier, or a mistake to fix. Name them in the PR.
+**Compare the permission rules, every time.** For each `deny`, `ask` and `allow` rule in `<scratch>/new/.claude/settings.json`, check that the repo's file has it in the same list (the same script does). Each rule that is missing or in another list is either a choice the repo made earlier, or a mistake to fix. Name them in the PR.
 
 This has already gone wrong. DeepSeek-demo-implementation had turned the template's `ask` list into `allow`, so the merge put v2.1.0's new rule, `Edit(./.copier-answers.yml)`, under `allow`. [The update PR](https://github.com/ZeleMate/DeepSeek-demo-implementation/pull/221) corrected it. On a fresh repo with the same change, it happens without any conflict marker (tried 2026-12-13).
 

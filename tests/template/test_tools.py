@@ -17,9 +17,14 @@ class Tools(unittest.TestCase):
         pins = json.loads((ROOT / "scripts/dev-tools.json").read_text())
         for tool in ("copier", "pre-commit", "pyyaml"):
             self.assertRegex(pins[tool], r"^\d+\.\d+\.\d+$")
-        for skill in ("repo-new", "repo-adopt", "repo-template-update"):
-            with self.subTest(skill=skill):
-                text = (ROOT / "skills" / skill / "SKILL.md").read_text()
+        for path in (
+            "repo-new/SKILL.md",
+            "repo-adopt/SKILL.md",
+            "repo-template-update/SKILL.md",
+            "repo-template-update/scripts/compare-update.sh",
+        ):
+            with self.subTest(path=path):
+                text = (ROOT / "skills" / path).read_text()
                 commands = re.findall(r"\buvx .*?copier\S*", text)
                 self.assertEqual(
                     set(commands), {f'uvx --no-build --exclude-newer "7 days" copier@{pins["copier"]}'}

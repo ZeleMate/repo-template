@@ -39,7 +39,7 @@ git ls-remote --tags --refs "$src" | sed 's|.*refs/tags/||' | sort -V
 Pick the newest tag unless the user wants a specific one. Then read the release notes, which are the tag messages, of every version after `$current` up to the new one, and what changed in the questions:
 
 ```bash
-scratch=$(mktemp -d); echo "$scratch"   # steps 2 and 5 use this folder
+scratch=$(mktemp -d); echo "$scratch"   # steps 2 and 3 use this folder
 git clone --quiet --bare --filter=tree:0 "$src" "$scratch/template.git"
 git -C "$scratch/template.git" for-each-ref --sort=-v:refname --format='## %(contents:subject)%0a%0a%(contents:body)' refs/tags/<tag> [refs/tags/<tag> ...]
 git -C "$scratch/template.git" diff "$current" <new-tag> -- copier.yml
@@ -88,7 +88,7 @@ To turn releases on, pass `-d releases=true`. After the merge the user creates `
 The template's checks, conventions and security rules moved from `AGENTS.md` to `docs/agent-rules.md`, which every later update keeps current. `AGENTS.md` is the repo's own from then on, and this update leaves it as it is, with the old rules still in it. In the same PR:
 
 - Remove from `AGENTS.md` each rule and command that `docs/agent-rules.md` now has. Keep every one the repo added or worded differently on purpose.
-- Add the paragraph that points to `docs/agent-rules.md`, with its two rules, from a fresh render's `AGENTS.md` (step 5 makes one in `$scratch/new`).
+- Add the paragraph that points to `docs/agent-rules.md`, with its two rules, from the template's new `AGENTS.md` (in the new render that step 5 makes).
 - Check that `CLAUDE.md` imports both files. If the repo has its own `CLAUDE.md`, add `@docs/agent-rules.md` under `@AGENTS.md`.
 - If the repo keeps its own `claude-review.yml`, name `docs/agent-rules.md` next to `AGENTS.md` in its prompt.
 
@@ -133,35 +133,17 @@ Lockfiles: don't hand-merge them. Take one side and regenerate it with the langu
 
 ## 5. Read what both sides changed
 
-A merge can be clean and still wrong, and nothing marks those files. Before committing, render the old and the new version with the answers from before the update, and list every file that the template changed and the repo had changed too:
+A merge can be clean and still wrong, and nothing marks those files. After the conflicts are resolved and before committing, run this in the repo:
 
 ```bash
-git show HEAD:.copier-answers.yml >"$scratch/answers.yml"
-src=$(grep '^_src_path:' .copier-answers.yml | awk '{print $2}')
-tools=.copier; [ -d .copier ] || tools=.github/tools
-uv run --no-build --project "$tools" copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <old-tag> --data-file "$scratch/answers.yml" "$src" "$scratch/old"
-uv run --no-build --project "$tools" copier copy --trust --defaults --quiet --skip-tasks --vcs-ref <new-tag> --data-file "$scratch/answers.yml" [-d new_key=value ...] "$src" "$scratch/new"
-(cd "$scratch/old" && find . -type f; cd "$scratch/new" && find . -type f) | sed 's|^\./||' | sort -u | while read -r f; do
-  cmp -s "$scratch/old/$f" "$scratch/new/$f" && continue                # the template didn't change it
-  git show "HEAD:$f" >"$scratch/repo-file" 2>/dev/null || continue      # the repo didn't have it
-  cmp -s "$scratch/old/$f" "$scratch/repo-file" || echo "$f"
-done
+bash <this skill's base directory>/scripts/compare-update.sh
 ```
 
-Give the second render the same `-d` answers as the update. A write-once file on the list wasn't updated: read what the template changed in it, and take what applies by hand. Read the whole diff of each other listed file (`git diff HEAD -- <file>`), not only where it conflicted, against what the template changed in it (`diff "$scratch/old/<file>" "$scratch/new/<file>"`).
+It renders the version before the update and the one after it, each with its own recorded answers, and prints where the two renders are (`<old>` and `<new>` below). If it exits with an error, nothing was compared: fix the cause and run it again.
 
-**Compare the permission rules, every time**, also when `.claude/settings.json` isn't on the list. This prints each template rule that the repo doesn't have in the same list:
+**The files that both the template and the repo changed.** A write-once file on the list wasn't updated: read what the template changed in it, and take what applies by hand. Read the whole diff of each other listed file (`git diff HEAD -- <file>`), not only where it conflicted, against what the template changed in it (`diff <old>/<file> <new>/<file>`).
 
-```bash
-jq -nr --slurpfile template "$scratch/new/.claude/settings.json" --slurpfile repo .claude/settings.json '
-  ($repo[0].permissions // {}) as $have
-  | ("deny", "ask", "allow") as $list | $template[0].permissions[$list] // [] | .[] as $rule
-  | select($have[$list] // [] | index($rule) | not)
-  | [("deny", "ask", "allow") | select($have[.] // [] | index($rule))] as $in
-  | "\($list): \($rule) is \(if $in == [] then "missing" else "under \($in | join(", "))" end)"'
-```
-
-Each line is either a choice the repo made earlier or a mistake to fix. It's a choice if the repo already had the rule that way before the update (`git show HEAD:.claude/settings.json`) or its docs or decision records say so. A rule that is new in this update can't be one: put it in the template's list. This happens without a conflict marker when a repo has turned the template's `ask` list into `allow`, because the template's new `ask` rule then lands under `allow`. Name every line in the PR and in your reply: the rules you moved, and the ones the repo keeps different on purpose.
+**The template's permission rules that the repo doesn't have in the same list.** Each line is either a choice the repo made earlier or a mistake to fix. It's a choice if the repo already had the rule that way before the update (`git show HEAD:.claude/settings.json`) or its docs or decision records say so. A rule that is new in this update can't be one: put it in the template's list. This happens without a conflict marker when a repo has turned the template's `ask` list into `allow`, because the template's new `ask` rule then lands under `allow`. Name every line in the PR and in your reply: the rules you moved, and the ones the repo keeps different on purpose.
 
 ## 6. Verify and open a PR
 
@@ -180,7 +162,7 @@ Commit as `chore: update repo template to <new-tag>`. With the user's go-ahead, 
 - whether the GitHub settings may need re-applying after the merge. They may if the update changed `docs/SETUP.md`, `.github/settings-requirements.json` or `scripts/bootstrap-github.sh` (the `repo-github-setup` skill's audit shows it). Say it in your reply too
 - `Closes #<n>` for an open "Repo template update available" issue, and the PR it supersedes, if there is one
 
-If the repo restricts GitHub Actions to an allowlist (`gh api repos/<owner>/<repo>/actions/permissions` shows `allowed_actions: selected`), it must allow `ZeleMate/*`, `astral-sh/setup-uv@*` and `dependabot/fetch-metadata@*`, or `ci.yml` and `dependabot-automerge.yml` fail at startup with no logs. Changing the list is a repo setting: ask first. The `repo-github-setup` audit checks it.
+If the repo restricts GitHub Actions to an allowlist (`gh api repos/<owner>/<repo>/actions/permissions` shows `allowed_actions: selected`), it must allow every pattern under `patterns_allowed` in the updated `.github/settings-requirements.json`, or workflows such as `ci.yml` fail at startup with no logs. Through template v3.0.1 that list is incomplete, and older templates have no such file: then also allow everything else outside `actions/*` and `github/*` in the `uses:` lines of the repo's workflows and of the central workflows they call, and `oven-sh/setup-bun@*` for the Claude review. Changing the list is a repo setting: ask first. The `repo-github-setup` audit checks it.
 
 ## 7. Wait for CI
 
