@@ -25,9 +25,11 @@ The questions themselves (names, types, choices, defaults, validators) live in `
 
 ## Shape
 
-**`languages`** (multiselect: `python`, `typescript`, `rust`, `go`). One language puts its files at the repo root; several put each in its own folder (`python/`, `typescript/`, `rust/`, `go/`) with one shared CI, pre-commit and docs set. Infer from what the user says they are building; ask only when it is unclear. Pick `go` for a binary-shaped app: an agent CLI, an MCP server or a service.
+**`languages`** (multiselect: `python`, `typescript`, `rust`, `go`). One language puts its files at the repo root; several put each in its own folder (`python/`, `typescript/`, `rust/`, `go/`) with one shared CI, pre-commit and docs set. Infer from what the user says they are building; ask only when it is unclear, and leave it empty when the user hasn't decided. Pick `go` for a binary-shaped app: an agent CLI, an MCP server or a service.
 
-**Empty `languages` makes a baseline repo.** Pick none when the repo keeps its own stack (Bun, Poetry, pip, conda, notebooks) and should not be moved onto the template's. It then gets security scanning, Dependabot, the merge gate, `ci-local.yml`, agent config, `SECURITY.md`, the GitHub setup script and, with an open licence, the licence files and `CODE_OF_CONDUCT.md`, and nothing else: no language folders, no `release.yml` or release-please config, no `CHANGELOG.md`, `README.md`, `CONTRIBUTING.md`, `docs/slo.md`, `docs/runbooks/` or `docs/dependencies.md`. The template doesn't release a baseline repo, so `publishes` isn't asked. On the command line pass `-d languages='[]'`. Promotion later is an answer change: add the language and run `copier update`.
+**Empty `languages` makes a baseline repo.** Pick none when the stack isn't decided yet, or when the repo keeps its own (Bun, Poetry, pip, conda, notebooks) and should not be moved onto the template's. It then gets security scanning, Dependabot, the merge gate, `ci-local.yml`, agent config, `SECURITY.md`, the GitHub setup script and, with an open licence, the licence files and `CODE_OF_CONDUCT.md`, and nothing else: no language folders, no `release.yml` or release-please config, no `CHANGELOG.md`, `README.md`, `CONTRIBUTING.md`, `docs/slo.md`, `docs/runbooks/` or `docs/dependencies.md`. The template doesn't release a baseline repo, so `publishes` isn't asked. On the command line pass `-d languages='[]'`. Adding a language later is an answer change: `copier update -d 'languages=[typescript]'`, which also writes its lockfile.
+
+**`root_language`** (one of the chosen languages, or empty). The language whose files sit at the repo root; every other one gets a folder. The default is the only language, or empty when there are several. It's recorded, so adding a language never moves the ones the repo has, and an answer that would move one is refused. Set it when one language is the project and the others serve it (`-d root_language=typescript`): the root language keeps plain `v1.2.3` tags, and the others get `rust-v1.2.3` (Go: `go/v1.2.3`). Leave the default otherwise.
 
 **`extra_ecosystems`** (multiselect, default empty: `pip`, `uv`, `npm`, `bun`, `cargo`, `gomod`, `docker`). Dependabot ecosystems at the repo root that the managed languages don't cover. For a baseline repo, list whatever its manifests use; a notebook-only repo with no manifest leaves it empty and gets Actions updates only. An ecosystem a managed language already covers at the root is skipped, so it can't be listed twice. OSV-Scanner needs no answer, because it finds lockfiles itself.
 
@@ -64,7 +66,7 @@ Only asked for the chosen languages. Defaults are sensible; change them only on 
 | `rust_toolchain` | 1.99.0 | pinned in `rust-toolchain.toml` |
 | `rust_msrv` | 1.97 | `rust-version` in Cargo.toml |
 | `go_version` | 1.26 | Minimum Go, the `go` line in `go.mod`; CI tests every minor from it up to the newest the template knows |
-| `go_module` | `github.com/<owner>/<repo>` (+ `/go` in a multi-language repo) | The module path. A vanity path works, but the template doesn't serve its `go-import` meta tag; the user hosts that |
+| `go_module` | `github.com/<owner>/<repo>` (+ `/go` when Go has its own folder) | The module path. A vanity path works, but the template doesn't serve its `go-import` meta tag; the user hosts that |
 
 ## Combinations worth warning about
 

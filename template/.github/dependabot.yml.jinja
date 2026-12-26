@@ -83,9 +83,7 @@ updates:
       prefix: deps
 [% endfor %]
 [% set managed_root = [] %]
-[% if not multi_lang %]
-[% for l in managed.values() %][% set _ = managed_root.append(l.dependabot.ecosystem) %][% endfor %]
-[% endif %]
+[% for l in managed.values() if l.dir == '.' %][% set _ = managed_root.append(l.dependabot.ecosystem) %][% endfor %]
 [% for eco in extra_ecosystems if eco not in managed_root %]
 
   # Named in the `extra_ecosystems` answer: this repo's own stack, not a managed language.

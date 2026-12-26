@@ -2,7 +2,7 @@
 name = "[[ project_slug ]]"
 version = "0.1.0"
 description = [[ description | to_json(ensure_ascii=False) ]]
-[% if not multi_lang %]
+[% if lang_dir.python == '.' %]
 readme = "README.md"
 [% endif %]
 requires-python = ">=[[ python_version ]][% if python_max_version %],<3.[[ (python_max_version.split('.')[1] | int) + 1 ]][% endif %]"

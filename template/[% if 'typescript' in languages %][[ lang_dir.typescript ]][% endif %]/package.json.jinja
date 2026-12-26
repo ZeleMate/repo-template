@@ -10,7 +10,7 @@
 [% if is_public %]
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/[[ github_owner ]]/[[ repo_name ]].git"[% if multi_lang %],
+    "url": "git+https://github.com/[[ github_owner ]]/[[ repo_name ]].git"[% if lang_dir.typescript != '.' %],
     "directory": "[[ lang_dir.typescript ]]"[% endif +%]
   },
 [% endif %]

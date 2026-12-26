@@ -13,7 +13,7 @@ Out of scope:
 - Java/Kotlin and C# as managed languages.
 - Switching the Python release job from `actions/attest-build-provenance` to `actions/attest`.
 - Starter evals that drive the app itself instead of calling the model directly.
-- Adding a language to an existing single-language repo with `copier update`.
+- Adding a language to an existing single-language repo with `copier update`. _Changed later: supported since ADR 0012._
 
 **Status (2026-11-22):** built (steps 1 to 4), live-checked (step 5, on `ZeleMate/go-live-check`) and centrally released as `v1.1.0` (step 6) and released in template `v1.2.0` with plugin 1.2.0 (step 7). The facts nobody could check by reading are listed under [Not verified](#not-verified), and the build checklist says where each one gets checked.
 
@@ -265,7 +265,7 @@ _From [What does each skill and its eval cases need for Go?](https://github.com/
 - **GoReleaser:** move to the template's `publish-go` by default. Keep GoReleaser only for features `publish-go` lacks (archives, Homebrew taps, Docker images, signing). Then answer `publishes: false` and let their workflow run from the tag. This works only for a single-language repo with root `v` tags.
 - **Release history:**
   - Set the Go entry in `.release-please-manifest.json` to the latest released version, not `0.1.0`. Otherwise a `/v3` module would next be tagged `v0.2.0`, which Go rejects, and `go-major-version` doesn't check majors 0 and 1.
-  - The tag prefix must match the module's folder. When Go stays at the root in a multi-language repo, set `include-component-in-tag: false` on the Go package.
+  - The tag prefix must match the module's folder. When Go stays at the root in a multi-language repo, set `include-component-in-tag: false` on the Go package. _Changed later: the `root_language` answer does this (ADR 0012)._
   - Existing tags stay as they are.
 
 **`repo-github-setup`:** wording only. Nothing changes in the bootstrap or the settings audit.
@@ -318,7 +318,7 @@ Also in `test-template.sh`:
   | `3.0.0` | `/v2` | fail |
 - `pre-commit run golangci-lint-fmt --all-files` on the `go` set. Verify and `repo-lint` both skip that hook, so this is the only place its entry is tested.
 
-**No `copier update` case.** None exists for any language today; the only Copier-update check is a `recopy` confirming `ci-local.yml` survives. Adding a language to an existing single-language repo would mean moving files into folders, which Copier can't do for any language, so it's out of scope.
+**No `copier update` case.** None exists for any language today; the only Copier-update check is a `recopy` confirming `ci-local.yml` survives. Adding a language to an existing single-language repo would mean moving files into folders, which Copier can't do for any language, so it's out of scope. _Changed later: the first language stays where it is, and the suite tests adding one (ADR 0012)._
 
 **`skills/repo-new/scripts/verify-generated.sh`:**
 - A `go)` case in `dir_for go`, skipped with "go not installed" when `go` is missing, as with cargo. It runs with `GOTOOLCHAIN=local`, so a Go older than the floor fails with Go's own "requires go >= …" message instead of downloading a toolchain:

@@ -66,14 +66,14 @@ repos:
 [% if 'typescript' in languages %]
       - id: prettier
         name: prettier
-[% if multi_lang %]
+[% if lang_dir.typescript != '.' %]
         # pre-commit passes paths from the repo root, and prettier runs in the folder, so drop the prefix.
         entry: bash -c 'cd [[ lang_dir.typescript ]] && exec pnpm exec prettier --write --ignore-unknown "${@#[[ lang_dir.typescript ]]/}"' --
 [% else %]
         entry: pnpm --dir [[ lang_dir.typescript ]] exec prettier --write --ignore-unknown
 [% endif %]
         language: system
-        files: ^[% if multi_lang %][[ lang_dir.typescript ]]/[% endif %].*\.(ts|tsx|js|mjs|cjs|json|css)$
+        files: ^[% if lang_dir.typescript != '.' %][[ lang_dir.typescript ]]/[% endif %].*\.(ts|tsx|js|mjs|cjs|json|css)$
 [% endif %]
 [% if 'rust' in languages %]
       - id: cargo-fmt
@@ -90,7 +90,7 @@ repos:
         entry: golangci-lint fmt --config [[ lang_dir.go ]]/.golangci.yml
         language: system
         types: [go]
-[% if multi_lang %]
+[% if lang_dir.go != '.' %]
         files: ^[[ lang_dir.go ]]/
 [% endif %]
       # A release of v2 or later needs the /vN suffix on go.mod's module line first.
@@ -98,7 +98,7 @@ repos:
         name: go major version matches the module path
         entry: sh scripts/go-major-version.sh
         language: system
-        files: ^(\.release-please-manifest\.json|[% if multi_lang %][[ lang_dir.go ]]/[% endif %]go\.mod)$
+        files: ^(\.release-please-manifest\.json|[% if lang_dir.go != '.' %][[ lang_dir.go ]]/[% endif %]go\.mod)$
         pass_filenames: false
 [% endif %]
 [% endif %]

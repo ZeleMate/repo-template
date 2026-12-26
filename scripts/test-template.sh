@@ -53,6 +53,9 @@ answer_set go         -       -d languages='[go]' -d visibility=public -d publis
 answer_set go-priv    -       -d languages='[go]' -d visibility=private -d agentic=true -d go_version="$GO_NEWEST"
 # ts_linter is spelled out because an update keeps the recorded answer: v1.3.1 and older default to eslint.
 answer_set multi      update  -d languages='[python, typescript, rust, go]' -d ts_linter=oxlint -d visibility=private -d github_plan=pro -d python_type_checker=mypy -d quality_platform=sonarqube-cloud -d publishes=true
+# One language at the root and another in a folder: what a repo looks like once it has grown (ADR 0012).
+answer_set root-ts    -       -d languages='[typescript, rust]' -d root_language=typescript -d visibility=public -d agentic=false
+answer_set root-go    -       -d languages='[python, go]' -d root_language=go -d visibility=public -d agentic=false -d publishes=true
 answer_set base-pub   update  -d languages='[]' -d visibility=public -d agentic=true -d extra_ecosystems='[bun, docker]'
 answer_set base-priv  -       -d languages='[]' -d visibility=private -d agentic=false -d ai_reviewers='[]' -d extra_ecosystems='[pip, npm, cargo, gomod]'
 # One extra ecosystem that collides with a managed one (uv) and one that doesn't (docker).
@@ -89,6 +92,7 @@ echo "==> template assertions"
 # Read-only checks use the same locked YAML parser as the central workflow.
 test_python=(uv run --locked --no-build --project "$CENTRAL_DIR/tools" python)
 check "coverage checker detects gaps" "${test_python[@]}" "$TEMPLATE/tests/template/test_coverage.py"
+check "an update never moves a language" "${test_python[@]}" "$TEMPLATE/tests/template/check_root_language.py"
 check "answer sets cover the template" "${test_python[@]}" "$TEMPLATE/tests/template/check_coverage.py" "$OUT" "${SETS[@]}"
 for s in "${SETS[@]}"; do
   check "$s: rendered files" "${test_python[@]}" "$TEMPLATE/tests/template/check_rendered.py" "$(at "$s")"
@@ -127,7 +131,7 @@ prettier() {
   hook "$1" prettier || rc=$?  # pre-commit exits 1 when it reformats the probe
   [[ $rc = 1 ]] && grep -qx 'export const probe = 1;' "$2"
 }
-for s in ts ts-eslint multi; do
+for s in ts ts-eslint multi root-ts; do
   dir="$(at "$s")"; [[ -f "$dir/package.json" ]] || dir="$dir/typescript"
   printf '%s\n' "$TYPE_AWARE_PROBE" > "$dir/src/probe.ts"
   check "$s: lint rejects a floating promise (a type-aware rule)" type_aware "$dir"
@@ -212,7 +216,7 @@ if command -v shellcheck >/dev/null; then
 fi
 # Answers that would break a file, a path or a command are refused by name. In parallel: one Copier run each.
 REFUSED=('project_name=back\slash' 'project_name=a """ b' 'project_slug=café' 'project_slug=-demo' 'package_name=3d_tool' 'author_email=not-an-address'
-  'github_owner=bad owner"' 'github_owner=-dash' 'go_module=github.com/example/demo"app' 'rust_toolchain=1.99"')
+  'root_language=ruby' 'github_owner=bad owner"' 'github_owner=-dash' 'go_module=github.com/example/demo"app' 'rust_toolchain=1.99"')
 
 refused() {
   local answer=${REFUSED[$1]} out rc=0
@@ -248,6 +252,53 @@ if [[ -n "$PREV_TAG" ]]; then
 else
   echo "==> SKIP copier update cases: no tag reachable from HEAD (fetch tags, or set PREV_TAG)"
 fi
+# A repo adds a language: its own files and edits survive, no language moves, the new one gets its
+# lockfile, and the result passes verify.
+echo "==> a repo adds a language"
+commit() { git add -A && git -c user.name=t -c user.email=t@example.com commit -qm "$1"; }
+
+grow_baseline() ( # no language -> TypeScript
+  gen grow-base -d languages='[]' -d visibility=public -d agentic=false && cd "$OUT/grow-base" &&
+    printf '# My own readme\n' > README.md && commit "own readme" || return 1
+  update_generated grow-base -d languages='[typescript]' || return 1
+  grep -qx '# My own readme' README.md && grep -q '^<<<<<<<' README.md || { echo "own README.md lost"; return 1; }
+  git checkout -q --ours README.md && [[ -f pnpm-lock.yaml ]] && bash "$VERIFY" .
+)
+grow_language() ( # TypeScript, from <ref> -> TypeScript and Rust, [extra update args...]
+  local dir=$1 ref=$2; shift 2
+  REF=$ref gen "$dir" -d languages='[typescript]' -d visibility=public -d agentic=false && cd "$OUT/$dir" || return 1
+  jq '.keywords = ["mine"]' package.json > .package && mv .package package.json &&
+    printf 'export type Mine = "mine";\n' > src/mine.ts && commit "own work" || return 1
+  update_generated "$dir" -d languages='[typescript, rust]' "$@" || return 1
+  jq -e '.keywords == ["mine"]' package.json && [[ -f src/mine.ts && -f pnpm-lock.yaml && ! -e typescript ]] || { echo "TypeScript moved or lost an edit"; return 1; }
+  [[ -f rust/Cargo.toml ]] || { echo "no Rust project"; return 1; }
+  ! command -v cargo >/dev/null || [[ -f rust/Cargo.lock ]] || { echo "no rust/Cargo.lock"; return 1; }
+  bash "$VERIFY" .
+)
+refuse_move() ( # a repo with a folder per language: an answer that moves one is refused, and nothing changes
+  local dir=$1 out rc=0
+  gen "$dir" -d languages='[python, go]' -d visibility=public -d agentic=false && cd "$OUT/$dir" && commit "generated" || return 1
+  out=$(update_generated "$dir" -d languages='[go]' -d root_language=go 2>&1) || rc=$?
+  [[ $rc != 0 && $out == *"would move go out of 'go'"* && -z $(git status --porcelain) ]] || { echo "not refused: rc=$rc: $out"; return 1; }
+  # Without the answer, the language that stays keeps its folder.
+  update_generated "$dir" -d languages='[go]' && [[ -f go/go.mod && ! -e go.mod && ! -e python/pyproject.toml ]]
+)
+growth() {
+  local name=$1 rc=0
+  case $name in
+    base) grow_baseline ;;
+    language) grow_language grow-language HEAD ;;
+    # Through v3.0.1 no answer said where the language is.
+    from-tag) grow_language grow-from-tag "$PREV_TAG" ;;
+    # A bracket in the path must not hide the answers the repo was last rendered with.
+    move) refuse_move 'grow-[move]' ;;
+  esac >"$OUT/grow-$name.log" 2>&1 || rc=$?
+  if [[ $rc = 0 ]]; then echo "    ok   grow: $name"; else echo "    FAIL grow: $name"; tail -40 "$OUT/grow-$name.log"; fi
+  return "$rc"
+}
+growths=(base language move)
+[[ -z "$PREV_TAG" ]] || growths+=(from-tag)
+parallel growth "${growths[@]}"
 # verify-generated.sh is the only checker, so prove it fails when it should: a copy of a baseline
 # repo with an unrendered tag and an invalid settings.json must fail, naming both checks.
 echo "==> verify-generated.sh fails on a broken repo"
