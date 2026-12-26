@@ -1,7 +1,9 @@
 name: Evals
 
 # PRs touching prompts, tools or evals: harness check with a mock model (free, no secrets).
-# Nightly: real model against thresholds, only if EVAL_ANTHROPIC_API_KEY is set.
+# By hand, before a release or after changing the model or a prompt: real model against thresholds,
+# with EVAL_ANTHROPIC_API_KEY. Start it with `gh workflow run evals.yml`. Not on a schedule: a model's
+# answers vary, so a nightly run fails with no change behind it, and people stop reading it.
 on:
   pull_request:
     paths:
@@ -9,8 +11,6 @@ on:
       - "**/prompts/**"
       - "**/tools/**"
       - "docs/agent-policy.md"
-  schedule:
-    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -38,8 +38,11 @@ jobs:
           # Empty on a PR, whose code this step runs: only main's code, or a manual run's, gets the key.
           ANTHROPIC_API_KEY: ${{ github.event_name != 'pull_request' && secrets.EVAL_ANTHROPIC_API_KEY || '' }}
         run: |
-          if [ "$EVENT" = "pull_request" ] || [ -z "$ANTHROPIC_API_KEY" ]; then
+          if [ "$EVENT" = "pull_request" ]; then
             uv run --locked evals/run.py --mock
+          elif [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::EVAL_ANTHROPIC_API_KEY is not set, so there is no real model to test. See docs/SETUP.md."
+            exit 1
           else
             uv run --locked evals/run.py --model "$EVAL_MODEL"
           fi

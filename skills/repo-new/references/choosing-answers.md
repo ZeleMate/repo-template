@@ -40,7 +40,7 @@ The questions themselves (names, types, choices, defaults, validators) live in `
 
 **`license`** (`MIT`, `Apache-2.0`, `Proprietary`). Defaults to MIT for public, Proprietary for private. An open licence also adds `LICENSES/`, `REUSE.toml` and a `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1, with reports through GitHub's own tools and `github_owner` named as the maintainer who enforces it), baseline repos included.
 
-**`agentic`** (bool, default true). Yes if the app calls an LLM or runs agents. Adds the OWASP LLM / Agentic Top 10 sections to the threat model, `docs/agent-policy.md`, an Inspect AI `evals/` suite and the evals workflow (mock model on PRs, real model nightly, which needs a spend-capped API key). Say no for plain libraries and services, otherwise they carry a nightly job that needs a secret.
+**`agentic`** (bool, default true). Yes if the app calls an LLM or runs agents. Adds the OWASP LLM / Agentic Top 10 sections to the threat model, `docs/agent-policy.md`, an Inspect AI `evals/` suite and the evals workflow (mock model on PRs, and a real model when someone starts a run, which needs a spend-capped API key). Say no for plain libraries and services, otherwise they carry an eval suite and a policy for a model they don't call.
 
 **`publishes`** (bool, default false). Yes only if packages go to PyPI / npm / crates.io, or, for Go, binaries go on the GitHub release (Go has no registry, so the tag is the release, and public modules install from it with `go install` either way). Adds OIDC trusted-publishing jobs, attestations, immutable releases and `docs/verify.md`. Releases (release-please, changelog, SBOM) happen either way.
 
