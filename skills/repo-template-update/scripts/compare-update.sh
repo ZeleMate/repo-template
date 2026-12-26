@@ -13,7 +13,8 @@ die() { echo "compare-update.sh: $*" >&2; exit 1; }
 cd -- "${1:-.}"
 answers=.copier-answers.yml settings=.claude/settings.json
 
-work=$(mktemp -d)
+tmp=${TMPDIR:-/tmp}
+work=$(mktemp -d "${tmp%/}/compare-update.XXXXXX")   # with a template: macOS's mktemp ignores TMPDIR without one
 trap 'rm -rf "$work"' EXIT
 git show "HEAD:./$answers" >"$work/old.yml" 2>/dev/null || die "HEAD has no $answers in $PWD"
 [[ -f $answers ]] || die "no $answers in $PWD"

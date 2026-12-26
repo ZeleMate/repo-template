@@ -10,7 +10,8 @@ SCRIPT="${COMPARE_UPDATE:-$TEMPLATE/skills/repo-template-update/scripts/compare-
 OUT="$(cd "$(mktemp -d)" && pwd)"
 trap 'rm -rf "$OUT"' EXIT
 export GIT_CONFIG_GLOBAL="$OUT/gitconfig" GIT_CONFIG_NOSYSTEM=1
-printf '[user]\n\tname = t\n\temail = t@example.com\n[init]\n\tdefaultBranch = main\n' >"$GIT_CONFIG_GLOBAL"
+# No background maintenance: its lock file comes and goes while `fresh` copies the repo.
+printf '[user]\n\tname = t\n\temail = t@example.com\n[init]\n\tdefaultBranch = main\n[maintenance]\n\tauto = false\n' >"$GIT_CONFIG_GLOBAL"
 export UV_PROJECT_ENVIRONMENT="$OUT/.venv" # one environment for every fixture repo
 names=() pids=() failed=()
 
@@ -54,12 +55,15 @@ section() { awk -v title="$1" '$0 == title {on = 1; next} on && $0 == "" {exit} 
 is() { diff <(printf '%s\n' "$1") <(printf '%s\n' "$2") || { echo "differs (< want, > got)"; return 1; }; }
 files_are() { is "$1" "$(section 'Files the template changed and the repo had changed too:')"; }
 rules_are() { is "$1" "$(section "Template permission rules the repo doesn't have in the same list:")"; }
+renders() { find "$TMPDIR" -name old.yml | sort; } # Copier leaves folders of its own
 fails_with() { # text in the error: no report, no render left behind
+  local before
+  before=$(renders)
   compare
   [ "$RC" != 0 ]
   [ -z "$OUTPUT" ]
   grep -qF -- "$1" <<<"$ERRORS"
-  [ -z "$(find "$TMPDIR" -name old.yml)" ] # Copier leaves folders of its own
+  is "$before" "$(renders)"
 }
 
 echo "==> a template with v1.0.0 and v2.0.0"
