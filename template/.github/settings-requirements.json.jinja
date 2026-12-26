@@ -96,7 +96,7 @@
 [# The tags release-please creates: v1.2.3, or python-v1.2.3 and go/v1.2.3 for a language in a folder
    (release-please-config.json). Only full versions, so a repo may keep a moving v1 tag. Immutable
    releases don't replace this: they lock a tag only once its release is published. #]
-[% if languages %]
+[% if releases %]
 [% set tags = [] %]
 [% for l in languages %][% set _ = tags.append("refs/tags/" ~ ((l ~ ("/" if l == "go" else "-")) if lang_dir[l] != "." else "") ~ "v*.*.*") %][% endfor %]
 [% set _ = s.append({
@@ -109,7 +109,7 @@
 [% endif %]
 [% else %]
 [% set _ = s.append({
-  "name": "Ruleset main" ~ (" and ruleset release-tags" if languages else ""),
+  "name": "Ruleset main" ~ (" and ruleset release-tags" if releases else ""),
   "unavailable": "rulesets on private repos need GitHub Pro; the gap is recorded in docs/THREAT_MODEL.md",
 }) %]
 [% endif %]

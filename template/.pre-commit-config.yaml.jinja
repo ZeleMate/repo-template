@@ -93,6 +93,7 @@ repos:
 [% if lang_dir.go != '.' %]
         files: ^[[ lang_dir.go ]]/
 [% endif %]
+[% if releases %]
       # A release of v2 or later needs the /vN suffix on go.mod's module line first.
       - id: go-major-version
         name: go major version matches the module path
@@ -100,5 +101,6 @@ repos:
         language: system
         files: ^(\.release-please-manifest\.json|[% if lang_dir.go != '.' %][[ lang_dir.go ]]/[% endif %]go\.mod)$
         pass_filenames: false
+[% endif %]
 [% endif %]
 [% endif %]

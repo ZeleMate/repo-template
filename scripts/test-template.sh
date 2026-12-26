@@ -44,7 +44,7 @@ GO_NEWEST=$(jq -er .go.newest "$TEMPLATE/includes/languages.json")
 
 # ANSWER_SETS: name, update (also test copier update from the previous release) or -, Copier args.
 
-answer_set py         update  -d languages='[python]' -d visibility=public -d agentic=true -d publishes=true
+answer_set py         update  -d languages='[python]' -d ai_reviewers='[claude, coderabbit]' -d visibility=public -d agentic=true -d publishes=true
 answer_set ts         -       -d languages='[typescript]' -d visibility=private -d agentic=false
 answer_set ts-eslint  -       -d languages='[typescript]' -d ts_linter=eslint -d node_version=24 -d agentic=false
 answer_set rs         -       -d languages='[rust]' -d visibility=public -d publishes=true -d agentic=false
@@ -52,11 +52,11 @@ answer_set go         -       -d languages='[go]' -d visibility=public -d publis
 # The floor at the newest Go, so CI has one leg.
 answer_set go-priv    -       -d languages='[go]' -d visibility=private -d agentic=true -d go_version="$GO_NEWEST"
 # ts_linter is spelled out because an update keeps the recorded answer: v1.3.1 and older default to eslint.
-answer_set multi      update  -d languages='[python, typescript, rust, go]' -d ts_linter=oxlint -d visibility=private -d github_plan=pro -d python_type_checker=mypy -d quality_platform=sonarqube-cloud -d publishes=true
+answer_set multi      update  -d languages='[python, typescript, rust, go]' -d ts_linter=oxlint -d visibility=private -d agentic=true -d github_plan=pro -d python_type_checker=mypy -d quality_platform=sonarqube-cloud -d publishes=true
 # One language at the root and another in a folder: what a repo looks like once it has grown (ADR 0012).
-answer_set root-ts    -       -d languages='[typescript, rust]' -d root_language=typescript -d visibility=public -d agentic=false
+answer_set root-ts    -       -d languages='[typescript, rust]' -d root_language=typescript -d releases=true -d visibility=public -d agentic=false
 answer_set root-go    -       -d languages='[python, go]' -d root_language=go -d visibility=public -d agentic=false -d publishes=true
-answer_set base-pub   update  -d languages='[]' -d visibility=public -d agentic=true -d extra_ecosystems='[bun, docker]'
+answer_set base-pub   update  -d languages='[]' -d ai_reviewers='[claude, coderabbit]' -d visibility=public -d agentic=true -d extra_ecosystems='[bun, docker]'
 answer_set base-priv  -       -d languages='[]' -d visibility=private -d agentic=false -d ai_reviewers='[]' -d extra_ecosystems='[pip, npm, cargo, gomod]'
 # One extra ecosystem that collides with a managed one (uv) and one that doesn't (docker).
 answer_set py-extra   -       -d languages='[python]' -d agentic=false -d extra_ecosystems='[uv, docker]'
@@ -289,20 +289,27 @@ refuse_move() ( # a repo with a folder per language: an answer that moves one is
   # Without the answer, the language that stays keeps its folder.
   update_generated "$dir" -d languages='[go]' && [[ -f go/go.mod && ! -e go.mod && ! -e python/pyproject.toml ]]
 )
+remove_language() ( # Python with a release workflow -> no language: nothing of the release setup stays
+  gen grow-remove -d languages='[python]' -d publishes=true -d visibility=public && cd "$OUT/grow-remove" && commit "generated" || return 1
+  update_generated grow-remove -d languages='[]' || return 1
+  [[ ! -e .github/workflows/release.yml && ! -e release-please-config.json ]] && bash "$VERIFY" .
+)
 growth() {
   local name=$1 rc=0
   case $name in
     base) grow_baseline ;;
+    remove) remove_language ;;
     language) grow_language grow-language HEAD ;;
     # Through v3.0.1 no answer said where the language is.
-    from-tag) grow_language grow-from-tag "$PREV_TAG" ;;
+    # It also keeps its release workflow, which the template wrote for every language repo (ADR 0014).
+    from-tag) grow_language grow-from-tag "$PREV_TAG" && [[ -f "$OUT/grow-from-tag/.github/workflows/release.yml" ]] ;;
     # A bracket in the path must not hide the answers the repo was last rendered with.
     move) refuse_move 'grow-[move]' ;;
   esac >"$OUT/grow-$name.log" 2>&1 || rc=$?
   if [[ $rc = 0 ]]; then echo "    ok   grow: $name"; else echo "    FAIL grow: $name"; tail -40 "$OUT/grow-$name.log"; fi
   return "$rc"
 }
-growths=(base language move)
+growths=(base language move remove)
 [[ -z "$PREV_TAG" ]] || growths+=(from-tag)
 parallel growth "${growths[@]}"
 # verify-generated.sh is the only checker, so prove it fails when it should: a copy of a baseline

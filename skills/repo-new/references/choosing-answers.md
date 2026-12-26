@@ -42,13 +42,15 @@ The questions themselves (names, types, choices, defaults, validators) live in `
 
 **`license`** (`MIT`, `Apache-2.0`, `Proprietary`). Defaults to MIT for public, Proprietary for private. An open licence also adds `LICENSES/`, `REUSE.toml` and a `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1, with reports through GitHub's own tools and `github_owner` named as the maintainer who enforces it), baseline repos included.
 
-**`agentic`** (bool, default true). Yes if the app calls an LLM or runs agents. Adds the OWASP LLM / Agentic Top 10 sections to the threat model, `docs/agent-policy.md`, an Inspect AI `evals/` suite and the evals workflow (mock model on PRs, and a real model when someone starts a run, which needs a spend-capped API key). Say no for plain libraries and services, otherwise they carry an eval suite and a policy for a model they don't call.
+**`agentic`** (bool, default false). Yes if the app calls an LLM or runs agents. Adds the OWASP LLM / Agentic Top 10 sections to the threat model, `docs/agent-policy.md`, an Inspect AI `evals/` suite and the evals workflow (mock model on PRs, and a real model when someone starts a run, which needs a spend-capped API key). Say no for plain libraries and services, otherwise they carry an eval suite and a policy for a model they don't call.
 
-**`publishes`** (bool, default false). Yes only if packages go to PyPI / npm / crates.io, or, for Go, binaries go on the GitHub release (Go has no registry, so the tag is the release, and public modules install from it with `go install` either way). Adds OIDC trusted-publishing jobs, attestations, immutable releases and `docs/verify.md`. Releases (release-please, changelog, SBOM) happen either way.
+**`releases`** (bool, default false; not asked for a baseline repo). Yes if the template should release the repo: release-please opens a release PR from the commit titles, and merging it writes the changelog, tags, and attaches an SBOM. It needs `RELEASE_PLEASE_TOKEN`, a token the user creates by hand, and until that exists `release.yml` fails on every push to `main`. So say yes only when the user wants releases soon. Turning it on later is `copier update -d releases=true`, then the token and another run of the bootstrap. `publishes: true` turns it on by itself.
+
+**`publishes`** (bool, default false; asked when `releases` is on). Yes only if packages go to PyPI / npm / crates.io, or, for Go, binaries go on the GitHub release (Go has no registry, so the tag is the release, and public modules install from it with `go install` either way). Adds OIDC trusted-publishing jobs, attestations, immutable releases and `docs/verify.md`.
 
 ## Third-party services
 
-**`ai_reviewers`** (multiselect: `claude`, `coderabbit`). `claude` adds a workflow using the Claude Code GitHub Action on the user's Claude subscription (it needs a secret; the generated `docs/secrets.md` lists every secret the answers add). `coderabbit` adds `.coderabbit.yaml`; free on public repos, paid after a trial on private ones. Default: both for public, Claude only for private.
+**`ai_reviewers`** (multiselect: `claude`, `coderabbit`). `claude` adds a workflow using the Claude Code GitHub Action on the user's Claude subscription (it needs a secret; the generated `docs/secrets.md` lists every secret the answers add). `coderabbit` adds `.coderabbit.yaml`; free on public repos, paid after a trial on private ones. Default: Claude only.
 
 **`quality_platform`** (`none` / `sonarqube-cloud`). SonarQube Cloud adds maintainability metrics, not security. Free and complete for public repos; on private repos the free plan is capped at 50k LOC and main-branch only. Default: on for public, off for private. `sonar_organization` defaults to the lowercased owner.
 
@@ -93,7 +95,7 @@ visibility: private
 github_plan: pro
 license: Proprietary
 agentic: true
-publishes: false
+releases: false
 ai_reviewers: [claude]
 quality_platform: none
 python_type_checker: pyright

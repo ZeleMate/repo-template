@@ -30,14 +30,14 @@ updates:
       claude-review:
         patterns: ["anthropics/claude-code-action*"]
 [% endif %]
-[% if languages %]
+[% if releases %]
       # Apart, because they hold the release credentials and never merge on their own either.
       release-credentials:
         patterns: ["googleapis/release-please-action*", "pypa/gh-action-pypi-publish*", "rust-lang/crates-io-auth-action*"]
 [% endif %]
       actions:
         patterns: ["*"]
-        exclude-patterns: ["ZeleMate/workflows*"[% if 'claude' in ai_reviewers %], "anthropics/claude-code-action*"[% endif %][% if languages %], "googleapis/release-please-action*", "pypa/gh-action-pypi-publish*", "rust-lang/crates-io-auth-action*"[% endif %]]
+        exclude-patterns: ["ZeleMate/workflows*"[% if 'claude' in ai_reviewers %], "anthropics/claude-code-action*"[% endif %][% if releases %], "googleapis/release-please-action*", "pypa/gh-action-pypi-publish*", "rust-lang/crates-io-auth-action*"[% endif %]]
     ignore:
       # A major central release needs caller edits, so it arrives with a template update.
       - dependency-name: "ZeleMate/workflows*"

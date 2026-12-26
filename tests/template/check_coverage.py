@@ -44,8 +44,8 @@ def context(env, config, answers):
         if question.get("when") is False:
             rendered = env.from_string(str(default)).render(data)
             data[name] = yaml.safe_load(rendered) if question["type"] in ("bool", "json") else rendered
-        elif question["type"] == "bool":
-            data[name] = default  # e.g. publishes on a baseline repo
+        elif question["type"] == "bool":  # e.g. publishes on a baseline repo
+            data[name] = yaml.safe_load(env.from_string(str(default)).render(data))
     return data
 
 

@@ -162,15 +162,25 @@ license:
 
 agentic:
   type: bool
-  help: Is this an agentic / LLM application? (adds threat model sections, agent policy, evals)
-  default: true
+  help: Does this app call an LLM or run agents? (adds threat model sections, agent policy, evals)
+  default: false
+
+# Off by default: until someone makes the token, release.yml fails on every push to main (ADR 0014). A repo
+# from before the question existed keeps its release workflow, and publishing implies it.
+releases:
+  type: bool
+  help: >-
+    Should the template release this repo? (release-please opens release PRs, which need a token you create,
+    and keeps the changelog, tags and SBOM). You can turn it on later
+  default: "[[ languages | length > 0 and (previous_dir | length > 0 or publishes | default(false)) ]]"
+  # The template only releases managed languages; a baseline repo keeps its own release workflow.
+  when: "[[ languages | length > 0 ]]"
 
 publishes:
   type: bool
   help: Will you publish releases (packages to PyPI / npm / crates.io, Go binaries on GitHub releases)?
   default: false
-  # The template only releases managed languages; a baseline repo keeps its own release workflow.
-  when: "[[ languages | length > 0 ]]"
+  when: "[[ languages | length > 0 and releases ]]"
 
 # ---------------------------------------------------------------- third-party services
 ai_reviewers:
@@ -180,7 +190,7 @@ ai_reviewers:
   choices:
     "Claude Code GitHub Action (uses your Claude subscription)": claude
     "CodeRabbit (GitHub App + .coderabbit.yaml)": coderabbit
-  default: "[% if visibility == 'public' %][claude, coderabbit][% else %][claude][% endif %]"
+  default: [claude]
 
 quality_platform:
   type: str

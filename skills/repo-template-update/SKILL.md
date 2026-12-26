@@ -62,6 +62,12 @@ To change an existing answer (say, the repo went public), pass it with `-d` too;
 
 **Write-once files don't follow.** The update never touches `AGENTS.md`, `README.md`, `CHANGELOG.md`, `SECURITY.md`, `docs/THREAT_MODEL.md`, `docs/agent-policy.md`, `docs/slo.md` and `ci-local.yml` once they exist (from the first release after v3.0.1). So change by hand what the answer changes in them. When a repo goes public, `SECURITY.md` must point to private vulnerability reporting instead of an email address.
 
+### Turning releases on or off
+
+A repo with a managed language from before the `releases` question keeps its release workflow. If that workflow is disabled by hand (`gh api 'repos/{owner}/{repo}/actions/workflows/release.yml' --jq .state` says `disabled_manually`), suggest `-d releases=false` to the user: it removes the workflow, the release-please files, `CHANGELOG.md` and the token requirement. Restore `CHANGELOG.md` if the repo writes its own (`git checkout HEAD -- CHANGELOG.md`). In a rollout, only suggest it.
+
+To turn releases on, pass `-d releases=true`. After the merge the user creates `RELEASE_PLEASE_TOKEN` and runs the bootstrap again, which adds the release-tag ruleset. If the repo has released before, set its current version in `.release-please-manifest.json` first. Change by hand what `SECURITY.md` says about supported versions.
+
 ### Go
 
 - **Raise the Go floor** with `-d go_version=1.N`, which rewrites `go.mod`'s `go` line and CI's version list together, then run `go mod tidy`. Never edit `go.mod`'s `go` line alone: CI's first leg runs that exact floor with `GOTOOLCHAIN=local` and fails.

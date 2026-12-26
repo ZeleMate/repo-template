@@ -75,7 +75,7 @@ render pub -d languages='[python]' -d visibility=public -d publishes=true -d age
 render priv -d languages='[python]' -d visibility=private -d publishes=true -d agentic=false & pids+=($!)
 render pro -d languages='[python]' -d visibility=private -d github_plan=pro -d publishes=true -d agentic=false & pids+=($!)
 render base -d languages='[]' -d visibility=private -d agentic=false & pids+=($!)
-render multi -d languages='[python, typescript, go]' -d visibility=public -d go_module=github.com/example/demo-app/go -d agentic=false & pids+=($!)
+render multi -d languages='[python, typescript, go]' -d releases=true -d visibility=public -d go_module=github.com/example/demo-app/go -d agentic=false & pids+=($!)
 render pubbase -d languages='[]' -d visibility=public -d agentic=false & pids+=($!)
 for pid in "${pids[@]}"; do wait "$pid"; done # a failed render stops the script
 for d in pub priv pro base multi pubbase; do

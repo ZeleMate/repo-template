@@ -59,7 +59,7 @@ logs/
 [% endif %]
 
 # Keep last: template files that broad rules above (`.python-version`, `/*.json`) must not hide.
-[% if languages %]
+[% if releases %]
 !/release-please-config.json
 !/.release-please-manifest.json
 [% endif %]
