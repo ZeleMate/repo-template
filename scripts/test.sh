@@ -14,7 +14,7 @@ trap 'rm -rf "$OUT"' EXIT
 run_test() {
   case "$1" in
     *.py) python3 "$1" ;;
-    shellcheck) shellcheck -x -S warning scripts/*.sh skills/*/scripts/*.sh tests/*/bin/gh tests/template/*.sh evals/*/*/place-files.sh ;;
+    shellcheck) shellcheck -x -S warning scripts/*.sh skills/*/scripts/*.sh tests/*/bin/gh tests/*/*.sh evals/*/*/place-files.sh ;;
     *) bash "$1" ;;
   esac
 }
