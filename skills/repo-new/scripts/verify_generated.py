@@ -108,12 +108,16 @@ class Checks:
         env: dict[str, str] | None = None,
         success: int = 0,
     ) -> bool:
+        cwd = cwd or self.repo
+        # Go tools trust PWD. When the caller came in through a symlink, actionlint would see the repo at
+        # another path than its workflows and drop the rules in .github/actionlint.yaml.
+        env = dict(env or os.environ, PWD=str(cwd))
         with tempfile.TemporaryFile(mode="w+t", errors="replace") as log:
             try:
                 process = subprocess.run(
                     args,
                     check=False,
-                    cwd=cwd or self.repo,
+                    cwd=cwd,
                     env=env,
                     stdin=subprocess.DEVNULL,
                     stdout=log,

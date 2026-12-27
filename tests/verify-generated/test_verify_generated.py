@@ -206,6 +206,23 @@ class VerifyGenerated(unittest.TestCase):
         self.one_check(f'test "$PATH" = "{self.env["PATH"]}"')
         self.verify(0, "ok   probe")
 
+    def test_tools_see_the_real_path_when_the_caller_came_through_a_symlink(self):
+        link = self.root / "link"
+        link.symlink_to(self.repo)
+        actionlint = self.root / "bin/actionlint"
+        actionlint.unlink()  # a link to /usr/bin/true
+        actionlint.write_text('#!/bin/sh\necho "PWD is $PWD"\ntest "$PWD" = "$(pwd -P)"\n')
+        actionlint.chmod(0o755)
+        result = subprocess.run(
+            ["bash", VERIFY, "."],
+            cwd=link,
+            env=dict(self.env, PWD=str(link)),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertIn("ok   actionlint", result.stdout)
+
     def test_hooks_see_untracked_files_and_leave_partial_staging_intact(self):
         self.git("init", "-q")
         self.git("add", ".copier-answers.yml")
