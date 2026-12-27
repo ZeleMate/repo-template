@@ -70,11 +70,11 @@ class Rendered(unittest.TestCase):
 
     @staticmethod
     def handed_a_credential(workflow):
-        """Third-party actions that get a secret, or run in a job that can write to or publish as this repo."""
+        """Third-party actions that get a secret, or run in a job that can change its code or publish as it."""
         for job, step in steps(workflow):
             handed = json.dumps([workflow.get("env"), job.get("env"), step.get("env"), step.get("with")])
             secrets = set(re.findall(r"secrets\.(\w+)", handed)) - {"GITHUB_TOKEN"}
-            write = "write" in job["permissions"].values()
+            write = "write" in (job["permissions"].get(scope) for scope in ("contents", "id-token"))
             if (action := third_party(step.get("uses"))) and (secrets or write):
                 yield action
 
@@ -180,7 +180,7 @@ class Rendered(unittest.TestCase):
                 groups = update["groups"]
                 if "claude" not in self.answers["ai_reviewers"]:
                     self.assertNotIn("claude", json.dumps(updates))
-                # Every other group holds back actions that are handed a credential. A group is there only
+                # Every other group holds back actions that wait for a person. A group is there only
                 # when the repo calls one of them, and names all of them.
                 central = set(groups["central-workflows"]["patterns"])
                 own = {"central-workflows", "actions"}
