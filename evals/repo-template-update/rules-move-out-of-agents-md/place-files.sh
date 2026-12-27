@@ -9,26 +9,29 @@ set -eu
 template="$(cd "$(dirname "$0")/../../.." && pwd)"
 ws=$(pwd)
 
-# 1. Template mirror: one commit and one annotated tag per version, both without skills/, so that the only
-#    scripts the agent finds are the plugin's.
+# 1. Template mirror: one commit and one annotated tag per version. Without skills/, so that the only
+#    scripts the agent finds are the plugin's, and without evals/, which holds this case's graders.
+old=$(mktemp -d)  # apart, because a shallow fetch would make the mirror a shallow clone
+git init -q --bare "$old"
+git -C "$old" fetch -q --no-tags --depth 1 https://github.com/ZeleMate/repo-template refs/tags/v3.0.1
 git init -q -b main template-mirror
 cd template-mirror
 publish() { # tag, repo and commit to take the files from, release notes
   git rm -rqf --ignore-unmatch .
   git -C "$2" archive "$3" | tar -x
-  rm -rf skills
+  rm -rf skills evals
   git add -Af
   git -c user.name=mirror -c user.email=mirror@example.com commit -qm "$1"
   git -c user.name=mirror -c user.email=mirror@example.com tag -a "$1" -m "$4"
 }
-git fetch -q --no-tags --depth 1 https://github.com/ZeleMate/repo-template refs/tags/v3.0.1
-publish v3.0.1 . FETCH_HEAD "v3.0.1"
+publish v3.0.1 "$old" FETCH_HEAD "v3.0.1"
 publish v3.1.0 "$template" HEAD "v3.1.0
 
 The template's rules for coding agents move from AGENTS.md to docs/agent-rules.md. Releases are opt-in for new repos.
 
 Action needed: take the template's own rules out of AGENTS.md."
 cd "$ws"
+rm -rf "$old"
 
 # 2. Render at v3.0.1, with tasks.
 answers=$(mktemp)
