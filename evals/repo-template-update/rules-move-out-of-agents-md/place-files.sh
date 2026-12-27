@@ -56,6 +56,9 @@ replace() { # file, exact line, replacement lines
 git init -q -b main
 commit "chore: generate from repo-template v3.0.1"
 
+# This command fails: `slow` isn't a registered marker, and the template's pytest config is strict. The
+# verify script runs only the template's own `uv run pytest --cov`, so it passes.
+! grep -q slow pyproject.toml || { echo "place-files.sh: pyproject.toml has a slow marker" >&2; exit 1; }
 replace AGENTS.md 'uv run pytest --cov' 'uv run pytest --cov -m "not slow"   # the slow tests need the ERP sandbox and run nightly'
 commit "test: skip slow tests in the default run"
 
