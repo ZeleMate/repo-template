@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -57,10 +58,10 @@ class VerifyGenerated(unittest.TestCase):
             SCANNED=str(self.root / "scanned"),
         )
 
-    def verify(self, expected, *messages):
+    def verify(self, expected, *messages, cwd=None):
         result = subprocess.run(
             ["bash", VERIFY, self.repo],
-            cwd=self.root,
+            cwd=cwd or self.root,
             env=self.env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -82,20 +83,23 @@ class VerifyGenerated(unittest.TestCase):
         self.answers.unlink()
         self.verify(2, "No .copier-answers.yml")
 
+    @unittest.skipUnless(shutil.which("actionlint"), "actionlint is not installed")
     def test_actionlint_paths_match_repo_relative_config_through_a_symlink(self):
         alias = self.root / "alias"
         alias.symlink_to(self.repo, target_is_directory=True)
         self.env["PWD"] = str(alias)
-        (self.repo / ".github/actionlint.yaml").write_text("paths: {}\n")
-        lint = self.root / "bin/actionlint"
-        lint.unlink()
-        lint.write_text(
-            "#!/bin/sh\n"
-            'test "$*" = "-no-color -config-file .github/actionlint.yaml '
-            '.github/workflows/ci.yml .github/workflows/security.yml" && test -f "$4" && test -f "$5"\n'
+        (self.root / "bin/actionlint").unlink()
+        config = VERIFY.parents[3] / "template/.github/actionlint.yaml"
+        shutil.copyfile(config, self.repo / ".github/actionlint.yaml")
+        (self.ci.parent / "security.yml").unlink()
+        self.ci.write_text(
+            "on: push\njobs:\n  repo-lint:\n"
+            f"    uses: example/fork/.github/workflows/repo-lint.yml@{'a' * 40}\n"
+            "  security:\n    uses: $/.github/workflows/scan.yml\n    with: {sast: false}\n"
         )
-        lint.chmod(0o755)
-        self.verify(0, "ok   actionlint")
+        self.verify(0, "ok   actionlint", cwd=alias)
+        self.ci.write_text(self.ci.read_text() + "bogus_key: true\n")
+        self.verify(1, "FAIL actionlint", "bogus_key", cwd=alias)
 
     def test_only_an_explicit_empty_list_is_a_baseline(self):
         self.verify(0, "a baseline repo")
