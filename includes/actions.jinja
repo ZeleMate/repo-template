@@ -14,24 +14,26 @@
 
   An action is held back when it is handed a credential, meaning a secret or a job that can publish as
   the repo (`id-token: write`): the merge gate never runs it, and the Claude review skips Dependabot's PRs.
+  dependabot/fetch-metadata is held back too: it gets no credential, but its output decides what merges.
 
   Fields:
     action     owner/repo
     called     whether this repo's answers make it call the action, itself or through a central workflow.
                claude-code-action calls setup-bun, and an allowlist applies to that too.
-    held_back  its Dependabot group in `_groups`, when it is handed a credential
+    held_back  its Dependabot group in `_groups`, when it is held back
 
   test-template.sh compares this with the `uses:` lines of the rendered workflows and of the central ones
   they call. The comment at the top of dependabot-automerge.yml names the held-back actions for people, so
   a new one goes there too.
 #]
 [% set _groups = {
+  "fetch-metadata": "Apart, because it decides what merges on its own, so it never does (dependabot-automerge.yml).",
   "claude-review": "Apart, because it never merges on its own (dependabot-automerge.yml).",
   "release-credentials": "Apart, because they hold the release credentials and never merge on their own either.",
 } %]
 [% set _actions = [
   {"action": "astral-sh/setup-uv", "called": true},
-  {"action": "dependabot/fetch-metadata", "called": has_governance},
+  {"action": "dependabot/fetch-metadata", "called": has_governance, "held_back": "fetch-metadata"},
   {"action": "anthropics/claude-code-action", "called": 'claude' in ai_reviewers, "held_back": "claude-review"},
   {"action": "oven-sh/setup-bun", "called": 'claude' in ai_reviewers},
   {"action": "googleapis/release-please-action", "called": releases, "held_back": "release-credentials"},

@@ -61,16 +61,21 @@ class Rendered(unittest.TestCase):
         cls.ci = yaml.safe_load((cls.workflows / "ci.yml").read_text())["jobs"]
         rendered = [yaml.safe_load(path.read_text()) for path in cls.workflows.glob("*.yml")]
         cls.actions = {a for w in rendered for _, step in steps(w) if (a := third_party(step.get("uses")))}
-        cls.credentialed = {a for w in rendered for a in cls.handed_a_credential(w)}
+        # Never merged without a person: what gets a credential, and what decides which updates merge.
+        cls.held_back = {a for w in rendered for a in cls.handed_a_credential(w)}
+        automerge = cls.workflows / "dependabot-automerge.yml"
+        if automerge.exists():
+            found = steps(yaml.safe_load(automerge.read_text()))
+            cls.held_back |= {a for _, step in found if (a := third_party(step.get("uses")))}
 
     @staticmethod
     def handed_a_credential(workflow):
-        """Third-party actions that get a secret, or run in a job that can publish as this repo (OIDC)."""
+        """Third-party actions that get a secret, or run in a job that can change its code or publish as it."""
         for job, step in steps(workflow):
             handed = json.dumps([workflow.get("env"), job.get("env"), step.get("env"), step.get("with")])
             secrets = set(re.findall(r"secrets\.(\w+)", handed)) - {"GITHUB_TOKEN"}
-            oidc = job["permissions"].get("id-token") == "write"
-            if (action := third_party(step.get("uses"))) and (secrets or oidc):
+            write = "write" in (job["permissions"].get(scope) for scope in ("contents", "id-token"))
+            if (action := third_party(step.get("uses"))) and (secrets or write):
                 yield action
 
     def folder(self, language):
@@ -175,15 +180,15 @@ class Rendered(unittest.TestCase):
                 groups = update["groups"]
                 if "claude" not in self.answers["ai_reviewers"]:
                     self.assertNotIn("claude", json.dumps(updates))
-                # Every other group holds back actions that are handed a credential. A group is there only
+                # Every other group holds back actions that wait for a person. A group is there only
                 # when the repo calls one of them, and names all of them.
                 central = set(groups["central-workflows"]["patterns"])
                 own = {"central-workflows", "actions"}
                 held = [set(group["patterns"]) for name, group in groups.items() if name not in own]
                 for patterns in held:
-                    self.assertTrue(patterns & {f"{action}*" for action in self.credentialed}, patterns)
+                    self.assertTrue(patterns & {f"{action}*" for action in self.held_back}, patterns)
                 held = set().union(*held)
-                self.assertEqual({a for a in self.actions if f"{a}*" in held}, self.credentialed)
+                self.assertEqual({a for a in self.actions if f"{a}*" in held}, self.held_back)
                 # Dependabot takes the first group that matches, and one held-back action holds the whole PR.
                 self.assertEqual(set(groups["actions"]["exclude-patterns"]), held | central)
             if (
@@ -436,12 +441,15 @@ class Rendered(unittest.TestCase):
             return
         text = workflow.read_text()
         self.assertIn(
-            """contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.metadata.outputs.update-type)""",
+            """contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), needs.metadata.outputs.update-type)""",
             text,
         )
         # The same names in every repo, so a repo can only check the ones it calls.
-        held = set(re.findall(r"&& !contains\(steps\.metadata\.outputs\.dependency-names, '([^']+)'\)", text))
-        self.assertEqual(held & self.actions, self.credentialed)
+        held = set(re.findall(r"&& !contains\(needs\.metadata\.outputs\.dependency-names, '([^']+)'\)", text))
+        self.assertEqual(held & self.actions, self.held_back)
+        jobs = yaml.safe_load(text)["jobs"]
+        self.assertEqual(jobs["metadata"]["permissions"], {"pull-requests": "read"})
+        self.assertEqual([s for s in jobs["automerge"]["steps"] if "uses" in s], [])
         self.assertIn("rules/branches/$BASE", text)
         self.assertIn('gh pr merge --auto "--$method"', text)
         self.assertNotIn("--squash", text)
