@@ -9,6 +9,12 @@ This repo is public: anyone can open an issue or comment on one, and a change he
 - Never read, print or commit secrets.
 - Don't weaken a workflow, ruleset, permission rule or pin to make something pass.
 
+## Verify template changes
+
+Someone starting a repo should get working checks. Someone updating one should keep their own edits. See [CONTRIBUTING.md](CONTRIBUTING.md#test) for setup and [ADR 0013](docs/adr/0013-write-the-docs-a-repo-owns-once.md) for file ownership.
+
+Start with `./scripts/test.sh`. For generated output, run `./scripts/test-template.sh` and inspect a relevant render. The suite also checks that the verifier rejects a broken repo. For upgrade behaviour, run `./scripts/test-compatibility.sh` and check which tags ran. Report skipped tools separately. A local render proves nothing about downstream adoption.
+
 ## Agent skills
 
 ### Issue tracker

@@ -88,6 +88,8 @@ To turn releases on, pass `-d releases=true`. After the merge the user creates `
 The template's checks, conventions and security rules moved from `AGENTS.md` to `docs/agent-rules.md`, which every later update keeps current. `AGENTS.md` is the repo's own from then on, and this update leaves it as it is, with the old rules still in it. In the same PR:
 
 - Remove from `AGENTS.md` each rule and command that `docs/agent-rules.md` now has. Keep every one the repo added or worded differently on purpose.
+- Compare the previous render with the new one (step 5). Old template checks such as `pnpm run format` were repairs. Drop those duplicates when the managed file lists the checking form (`pnpm run format:check`) and the optional repair. Keep extra project checks such as `pnpm run test:e2e`, their setup and any stricter local rules. Check the final instructions for contradictory commands.
+- Link a proven example or existing runbook for exercising the project when available. Skip placeholders.
 - Add the paragraph that points to `docs/agent-rules.md`, with its two rules, from the template's new `AGENTS.md` (in the new render that step 5 makes).
 - Check that `CLAUDE.md` imports both files. If the repo has its own `CLAUDE.md`, add `@docs/agent-rules.md` under `@AGENTS.md`.
 - If the repo keeps its own `claude-review.yml`, name `docs/agent-rules.md` next to `AGENTS.md` in its prompt.

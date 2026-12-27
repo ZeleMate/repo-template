@@ -48,7 +48,9 @@ uvx --no-build --exclude-newer "7 days" copier@9.19.1 copy --trust --defaults --
 bash <this skill's base directory>/scripts/verify-generated.sh <destination>
 ```
 
-It reads `.copier-answers.yml` and runs what CI runs: actionlint and zizmor (if installed), JSON validity, pre-commit, a check for unrendered `[[ ]]`/`[% %]` tags, the mock evals for agentic apps, then each managed language's checks from `.github/language-profiles.json`: the commands `AGENTS.md` documents, in their checking form. A language whose toolchain is missing, or a check whose tool is (golangci-lint, cargo-nextest, cargo-deny), is skipped with a note. Before `git init`, pre-commit is skipped; that's expected. If it prints a note about `author_email`, pass it on: that address is where vulnerability reports go.
+It reads `.copier-answers.yml` and runs local checks including actionlint and zizmor (if installed), JSON validity, pre-commit, a check for unrendered `[[ ]]`/`[% %]` tags, mock evals for agentic apps and each managed language's checks from `.github/language-profiles.json`. CI runs additional checks such as changed-line coverage. Report missing tools and skipped checks. Before `git init`, pre-commit is skipped. Pass on the note about `author_email` if present, since vulnerability reports go there.
+
+If the starter includes a product and verification prompt in `AGENTS.md`, replace it with known project constraints and an example you verified, or remove the unused prompt. Link an existing test or runbook where possible.
 
 A failure here is a template bug or a missing tool, not something to patch in the generated repo by hand. Report the failing check with its output; if it's a template bug, say so and suggest fixing it in the template (the `repo-template-maintain` skill) so every future repo gets the fix.
 

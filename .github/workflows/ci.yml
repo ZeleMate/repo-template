@@ -52,6 +52,17 @@ jobs:
         with:
           go-version: ${{ steps.versions.outputs.go }}
           cache: false  # this repo has no go.sum
+      # The pre-commit hook's private binary isn't on PATH for verify-generated.sh.
+      - name: Install actionlint for the verifier
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/actionlint.tgz" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP/bin" actionlint
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Install golangci-lint (checksum-verified, same version as the central go workflow)
         env:
           GOLANGCI_LINT_VERSION: "2.15.0"
@@ -79,7 +90,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/check-action-pins.sh
       - name: Quick tests, all offline (shellcheck, pins, bootstrap, update check, evals, Claude review, verifier)
-        run: ./scripts/test.sh
+        run: |
+          actionlint -version
+          ./scripts/test.sh
       - name: Verify released templates and upgrade generated repos with local edits
         run: ./scripts/test-compatibility.sh
       - name: Render every answer set and check the output

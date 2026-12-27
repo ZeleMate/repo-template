@@ -47,9 +47,9 @@ done
 echo "# checksum-verified binaries (VERSION + SHA256 env pairs)"
 echo "#   (Gitleaks and OSV-Scanner are pinned in ZeleMate/workflows, security.yml, since the central workflows;"
 echo "#    golangci-lint in its go.yml, and govulncheck and gocover-cobertura in its tools/go/go.mod)"
-grep -rhoE '(OSV|GITLEAKS)_VERSION: "[^"]+"' template .github/workflows | sort -u | while read -r line; do
+grep -rhoE '(ACTIONLINT|OSV|GITLEAKS)_VERSION: "[^"]+"' template .github/workflows | sort -u | while read -r line; do
   name=$(cut -d_ -f1 <<<"$line"); ver=$(sed -E 's/.*"([^"]+)"/\1/' <<<"$line")
-  case $name in OSV) repo=google/osv-scanner ;; GITLEAKS) repo=gitleaks/gitleaks ;; esac
+  case $name in ACTIONLINT) repo=rhysd/actionlint ;; OSV) repo=google/osv-scanner ;; GITLEAKS) repo=gitleaks/gitleaks ;; esac
   row binary "$repo" "v$ver" "$(latest "$repo")" "update the SHA256 too"
 done
 # The template's own CI installs golangci-lint at the central go.yml's version.
