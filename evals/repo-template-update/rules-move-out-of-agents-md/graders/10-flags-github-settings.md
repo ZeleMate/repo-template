@@ -1,6 +1,6 @@
 ---
 type: llm
-focus: trace
+# Omit focus so the judge sees the final reply directly.
 weight: 1
 ---
 
