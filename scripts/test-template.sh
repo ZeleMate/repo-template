@@ -303,9 +303,9 @@ growth() {
     base) grow_baseline ;;
     remove) remove_language ;;
     language) grow_language grow-language HEAD ;;
-    # Through v3.0.1 no answer said where the language is.
-    # It also keeps its release workflow, which the template wrote for every language repo (ADR 0014).
-    from-tag) grow_language grow-from-tag "$PREV_TAG" && [[ -f "$OUT/grow-from-tag/.github/workflows/release.yml" ]] ;;
+    # v3.0.1 predates root_language and releases. Keep this fixed as PREV_TAG moves: the update
+    # infers root_language and keeps the release workflow v3.0.1 wrote for every language repo (ADR 0014).
+    from-tag) grow_language grow-from-tag v3.0.1 && [[ -f "$OUT/grow-from-tag/.github/workflows/release.yml" ]] ;;
     # A bracket in the path must not hide the answers the repo was last rendered with.
     move) refuse_move 'grow-[move]' ;;
   esac >"$OUT/grow-$name.log" 2>&1 || rc=$?
@@ -313,7 +313,7 @@ growth() {
   return "$rc"
 }
 growths=(base language move remove)
-[[ -z "$PREV_TAG" ]] || growths+=(from-tag)
+! git -C "$TEMPLATE" show-ref --verify --quiet refs/tags/v3.0.1 || growths+=(from-tag)
 parallel growth "${growths[@]}"
 # verify-generated.sh is the only checker, so prove it fails when it should: a copy of a baseline
 # repo with an unrendered tag and an invalid settings.json must fail, naming both checks.

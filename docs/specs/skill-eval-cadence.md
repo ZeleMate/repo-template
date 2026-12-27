@@ -41,7 +41,8 @@ The catch-up tracks each **case**, because one trigger affects a single case. A 
 | `evals/<s>/**`, for the same four | suite `<s>` |
 | `skills/repo-new/scripts/**` | `repo-new`, `repo-adopt`, `repo-template-update` |
 | `skills/repo-new/references/**` | `repo-new`, `repo-adopt` |
-| `template/**`, `copier.yml`, `includes/**` | case `audit-finds-drift`, the only one that renders `HEAD` |
+| `template/**`, `copier.yml`, `includes/**` | case `audit-finds-drift`, which renders `HEAD` |
+| `template/AGENTS.md.jinja`, `template/CLAUDE.md`, `template/docs/agent-rules.md.jinja`, `copier.yml` | case `rules-move-out-of-agents-md`, which renders `HEAD` too. It depends mostly on these files, so other template changes don't make it due |
 | `tests/github-settings/**` | case `audit-finds-drift` |
 | a new release tag | `repo-new`, `repo-adopt`, `repo-github-setup` |
 | a new `CLAUDE_CODE_VERSION` in the workflow | all four suites |

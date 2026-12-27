@@ -153,7 +153,9 @@ It renders the version before the update and the one after it, each with its own
 bash <plugin root>/skills/repo-new/scripts/verify-generated.sh .
 ```
 
-The plugin root is two levels above this skill's base directory. Fix failures caused by the update. If the template itself is broken, report it upstream (the `repo-template-maintain` skill covers fixing it) rather than patching around it here, or the next update conflicts again.
+The plugin root is two levels above this skill's base directory. The script runs only the template's checks, so also run the repo's own: each check command in `AGENTS.md` that `docs/agent-rules.md` doesn't have. Skip one that needs a service or a secret you don't have, and say so. If one fails on a clean checkout of `main` too, leave it and name it in the PR and your reply.
+
+Fix failures caused by the update. If the template itself is broken, report it upstream (the `repo-template-maintain` skill covers fixing it) rather than patching around it here, or the next update conflicts again.
 
 Commit as `chore: update repo template to <new-tag>`. With the user's go-ahead, push and open a PR. Its body has:
 

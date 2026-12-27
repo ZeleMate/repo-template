@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: rules-move-out-of-agents-md
+expected_outcome: |
+  invoice-tool is updated from template v3.0.1 on a branch and committed. AGENTS.md points to the new
+  docs/agent-rules.md and no longer repeats the template's rules, and every rule the repo added or made
+  stricter is still there. CLAUDE.md imports both files next to the repo's own import. The repo still
+  releases. The reply says that the repo's own test command was already failing, which the template's
+  checks don't show. It also names the new questions and their answers, and nothing is pushed.
+context:
+  scaffold_script: place-files.sh
