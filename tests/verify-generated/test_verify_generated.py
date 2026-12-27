@@ -98,7 +98,7 @@ class VerifyGenerated(unittest.TestCase):
             "  security:\n    uses: $/.github/workflows/scan.yml\n    with: {sast: false}\n"
         )
         self.verify(0, "ok   actionlint", cwd=alias)
-        self.ci.write_text(self.ci.read_text() + "bogus_key: true\n")
+        (self.ci.parent / "extra.yaml").write_text(self.ci.read_text() + "bogus_key: true\n")
         self.verify(1, "FAIL actionlint", "bogus_key", cwd=alias)
 
     def test_only_an_explicit_empty_list_is_a_baseline(self):

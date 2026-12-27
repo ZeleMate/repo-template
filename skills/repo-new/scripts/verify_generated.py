@@ -305,7 +305,11 @@ def check_repo(checks: Checks) -> None:
         config = ".github/actionlint.yaml"
         flags = ["-config-file", config] if (repo / config).is_file() else []
         # actionlint matches config globs against paths from PWD, which may be a symlink to repo.
-        workflows = sorted(path.relative_to(repo) for path in repo.glob(".github/workflows/*.yml"))
+        workflows = sorted(
+            path.relative_to(repo)
+            for path in repo.glob(".github/workflows/*")
+            if path.suffix in {".yml", ".yaml"} and path.is_file()
+        )
         checks.run("actionlint", "actionlint", "-no-color", *flags, *workflows)
     if available("zizmor"):
         checks.run("zizmor", "zizmor", "--offline", "--min-severity", "medium", ".github/workflows")
