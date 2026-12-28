@@ -23,7 +23,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parent.parent
 sys.path.insert(0, str(CHECKOUT / "scripts"))
-from skill_evals import cli, planning, policy, report, results, runner
+from skill_evals import artifacts, cli, planning, report, runner
 
 NOW = datetime(2026, 12, 20, 3, 17, tzinfo=timezone.utc)
 VERSION = "2.1.302"  # the version the recorded results ran on
@@ -55,7 +55,7 @@ def result(case, misses=((),), cost=0.10, **top):
     for missed in misses:
         r = copy.deepcopy(run)
         r["graders"] = [{"name": n, "passed": n not in missed, "explanation": "(cut)"}
-                        for n in sorted(results.checks_of(CHECKOUT, case))]
+                        for n in sorted(artifacts.checks_of(CHECKOUT, case))]
         r["costUsd"] = cost
         r["score"] = 1.0 if not missed else 0.5
         runs.append(r)
@@ -83,7 +83,7 @@ def part(raw):
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "aggregate-result.json"
         path.write_text(json.dumps(raw))
-        return next(iter(results.read_result(path)[1].values()))
+        return next(iter(artifacts.read_result(path)[1].values()))
 
 
 class Case(unittest.TestCase):
@@ -298,7 +298,7 @@ class Complete(PlanCase):
         def state(name, asked_for, case=0):
             raw = recorded(name)
             raw["cases"] = [raw["cases"][case]]
-            return results.classify(part(raw), asked_for)
+            return artifacts.classify(part(raw), asked_for)
         self.assertEqual(state("update-1-run-pass", 1), "complete")
         self.assertEqual(state("github-setup-3-runs-one-miss", 3), "complete", "a low score is complete")
         self.assertEqual(state("new-3-runs-hit-allowance", 3), "allowance")
@@ -313,7 +313,7 @@ class Complete(PlanCase):
 
     def test_an_extra_run_cannot_confirm_its_own_miss(self):
         raw = result(UPDATE, [["09-verified"], ["09-verified"]])
-        self.assertEqual(results.classify(part(raw), 1), "broken")
+        self.assertEqual(artifacts.classify(part(raw), 1), "broken")
         self.add_run({"repo-template-update": raw}, runs=1)
         self.assertIn(UPDATE, self.due())
 
@@ -414,7 +414,31 @@ class Ceiling(PlanCase):
                      event="schedule", started=ago(days=1), reported=(),
                      calls={UPDATE: ["first", "repeats"], ADOPT: ["first"], NEW: ["first"]})
         # UPDATE's repeats left nothing (2 runs), ADOPT's file is unreadable and NEW left nothing (1 run each)
-        self.assertAlmostEqual(self.plan()["left"], 5 - 0.2 - 4 * policy.RESERVE, places=5)
+        self.assertAlmostEqual(self.plan()["left"], 5 - 0.2 - 4 * artifacts.RESERVE, places=5)
+
+    def test_reserve_cost_agrees_between_spent_and_outcome(self):
+        scenarios = {
+            "unstarted": ({}, None),
+            "missing first": ({}, {NEW: ["first"]}),
+            "corrupt first": ({f"{ADOPT}/first": "{cut off"}, {ADOPT: ["first"]}),
+            "corrupt first without started": ({f"{ADOPT}/first": "{cut off"}, None),
+            "missing repeats": ({f"{UPDATE}/first": result(UPDATE, [["09-verified"]], cost=0.2)},
+                                {UPDATE: ["first", "repeats"]}),
+            "corrupt repeats": ({f"{UPDATE}/first": result(UPDATE, [["09-verified"]], cost=0.2),
+                                 f"{UPDATE}/repeats": "{cut off"}, {UPDATE: ["first", "repeats"]}),
+        }
+        for label, (files, calls) in scenarios.items():
+            with self.subTest(label):
+                shutil.rmtree(self.past / "1", ignore_errors=True)
+                self.runs.clear()
+                self.add_run(files, event="schedule", started=ago(days=1), reported=(), calls=calls)
+                run_dir = self.past / "1"
+                started = artifacts.read_started(run_dir)
+                outcome_total = sum(artifacts.outcome(run_dir, c, started=started.get(c, ())).cost for c in ALL)
+                plan = self.plan()
+                spent_total = artifacts.spent(self.past, NOW, artifacts.past_runs(self.past))
+                self.assertAlmostEqual(spent_total, outcome_total, places=6)
+                self.assertAlmostEqual(plan["left"], round(max(0.0, artifacts.CEILING - outcome_total), 6), places=6)
 
     def test_an_unreadable_list_of_calls_does_not_stop_the_plan(self):
         for text in ("{cut off", "[1]", '{"x": 1}', '{"x": [{}]}'):
@@ -452,22 +476,23 @@ class RunCase(Case):
     def report(self, plan, evals_result="success", issues=(), now=NOW, fails=lambda data: False, earlier=()):
         """(summary, red, writes to GitHub). `fails`: whether GitHub refuses a write. `earlier`: reported before."""
         writes = []
+        self.issue_fetches = 0
 
         def gh(*args, data=None):
             if fails(data):
                 raise subprocess.CalledProcessError(1, "gh")
             if data is None:
+                self.issue_fetches += 1
                 return [list(issues)]
             writes.append((args[0], data))
-            return {}
+            return {"number": 100 + len(writes)} if args[0].endswith("/issues") else {}
 
-        seen = results.read_outcomes(CHECKOUT, plan, self.out)
+        seen = artifacts.read_outcomes(CHECKOUT, plan, self.out)
         summary, red = report.summarise(plan, seen, evals_result, now)
         self.reported = self.tmp / "reported.json"
         self.reported.unlink(missing_ok=True)
-        with mock.patch.object(report, "gh", gh), mock.patch.object(report, "REPORTED", self.reported), \
-                contextlib.redirect_stdout(io.StringIO()):
-            self.unreported = report.report_cases(plan, seen, set(earlier), ENV)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.unreported = report.report_cases(plan, seen, set(earlier), ENV, self.reported, call=gh)
         return summary, red, writes
 
     def saved(self):
@@ -488,10 +513,13 @@ class Run(RunCase):
         self.assertEqual(self.calls, [(UPDATE, "first", 5.0)])
 
     def test_a_miss_runs_twice_more_with_what_is_left(self):
-        self.assertTrue(self.run_plan(make_plan(UPDATE), {
-            (UPDATE, "first"): result(UPDATE, [["09-verified"]], cost=0.25),
-            (UPDATE, "repeats"): result(UPDATE, [[], []])}))
+        with mock.patch.object(artifacts, "read_result", wraps=artifacts.read_result) as read_result:
+            ok = self.run_plan(make_plan(UPDATE), {
+                (UPDATE, "first"): result(UPDATE, [["09-verified"]], cost=0.25),
+                (UPDATE, "repeats"): result(UPDATE, [[], []])})
+        self.assertTrue(ok)
         self.assertEqual(self.calls, [(UPDATE, "first", 5.0), (UPDATE, "repeats", 4.75)])
+        self.assertEqual(read_result.call_count, 2, "each call's result is read once, not rescanned")
 
     def test_a_file_the_agent_did_not_write_is_a_miss(self):
         """Run 51563600331 (2026-12-24): the agent stopped to ask a question, so ci-local.yml was never there."""
@@ -602,7 +630,7 @@ class Drop(RunCase):
         plan = make_plan(case)
         self.run_plan(plan, {(case, "first"): runs_of(name, case, order[:1]),
                              (case, "repeats"): runs_of(name, case, order[1:])})
-        return results.read_outcomes(CHECKOUT, plan, self.out)[case]
+        return artifacts.read_outcomes(CHECKOUT, plan, self.out)[case]
 
     def test_one_miss_is_noise(self):
         seen = self.drop("github-setup-3-runs-one-miss", AUDIT)
@@ -669,8 +697,45 @@ class Report(RunCase):
     def two_drops(self):
         plan, miss = make_plan(UPDATE, ADOPT), {UPDATE: ["09-verified"], ADOPT: ["06-pins-actions"]}
         self.run_plan(plan, {(c, part_): result(c, [m] * n) for c, m in miss.items()
-                             for part_, n in policy.RUNS.items()})
+                             for part_, n in artifacts.RUNS.items()})
         return plan
+
+    def test_open_issues_is_fetched_once_across_multiple_completed_cases(self):
+        plan = self.two_drops()
+        _, _, writes = self.report(plan)
+        self.assertEqual(self.issue_fetches, 1)
+        self.assertEqual(len(writes), 2)
+        self.assertEqual(self.saved(), [UPDATE, ADOPT])
+
+    def test_update_issue_tracks_created_issue_in_memory(self):
+        plan = self.dropped()
+        seen = artifacts.read_outcomes(CHECKOUT, plan, self.out)[UPDATE]
+        issues, calls = {}, []
+
+        def gh(*args, data=None):
+            calls.append((args[0], data))
+            return {"number": 42} if args[0].endswith("/issues") else {}
+
+        report.update_issue(plan["due"][0], seen, plan, ENV, issues=issues, call=gh)
+        self.assertEqual(issues, {self.TITLE: 42})
+        report.update_issue(plan["due"][0], seen, plan, ENV, issues=issues, call=gh)
+        self.assertEqual([c[0] for c in calls], ["repos/example/demo/issues", "repos/example/demo/issues/42/comments"])
+
+    def test_reported_path_writes_without_touching_cwd(self):
+        plan = make_plan(UPDATE)
+        self.run_plan(plan, {(UPDATE, "first"): result(UPDATE)})
+        cwd = self.tmp / "clean-cwd"
+        cwd.mkdir()
+        target = self.tmp / "out" / "custom-reported.json"
+        prev = os.getcwd()
+        os.chdir(cwd)
+        self.addCleanup(os.chdir, prev)
+        seen = artifacts.read_outcomes(CHECKOUT, plan, self.out)
+        with contextlib.redirect_stdout(io.StringIO()):
+            failed = report.report_cases(plan, seen, set(), ENV, target, call=lambda *a, data=None: [[]])
+        self.assertEqual(failed, [])
+        self.assertEqual(json.loads(target.read_text()), [UPDATE])
+        self.assertFalse((cwd / artifacts.REPORTED_FILE).exists())
 
     def test_a_failed_github_call_does_not_lose_the_other_cases(self):
         plan = self.two_drops()
@@ -691,6 +756,7 @@ class Report(RunCase):
         plan = make_plan(UPDATE)
         self.run_plan(plan, {(UPDATE, "first"): recorded("update-1-run-judge-hit-allowance")})
         self.report(plan)
+        self.assertEqual(self.issue_fetches, 0)
         self.assertEqual((self.unreported, self.saved()), ([], None))
 
     def test_the_command_is_red_and_says_so_when_a_case_was_not_reported(self):
@@ -699,17 +765,24 @@ class Report(RunCase):
         self.reported = self.tmp / "reported.json"
         for fails, code in ((False, 0), (True, 1)):
             summary.write_text("")
-            gh = mock.Mock(side_effect=subprocess.CalledProcessError(1, "gh") if fails else None, return_value=[[]])
-            argv = ["x", "report", "--results", str(self.out), "--evals-result", "success",
-                    "--earlier", str(self.tmp / "none")]
+
+            def gh(*args, data=None, fails=fails):
+                if fails:
+                    raise subprocess.CalledProcessError(1, "gh")
+                return [[]] if data is None else {}
+
+            argv = ["report", "--results", str(self.out), "--evals-result", "success",
+                    "--earlier", str(self.tmp / "none"), "--reported", str(self.reported)]
             self.reported.unlink(missing_ok=True)
-            plan["due"] = [{**d, "since": datetime.now(timezone.utc).isoformat()} for d in plan["due"]]
-            with mock.patch.object(report, "gh", gh), mock.patch.object(report, "REPORTED", self.reported), \
-                    mock.patch.object(sys, "argv", argv), \
-                    mock.patch.object(sys, "stdin", io.StringIO(json.dumps(plan))), \
-                    mock.patch.dict(os.environ, {**ENV, "GITHUB_STEP_SUMMARY": str(summary)}), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(cli.main(), code)
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = cli.main(
+                    argv=argv,
+                    stdin=io.StringIO(json.dumps(plan)),
+                    env={**ENV, "GITHUB_STEP_SUMMARY": str(summary)},
+                    gh_call=gh,
+                    now=NOW,
+                )
+            self.assertEqual(rc, code)
             self.assertIn("**Drop**", summary.read_text())
             self.assertEqual("couldn't be reported" in summary.read_text(), fails)
             self.assertEqual(self.saved(), None if fails else [UPDATE, ADOPT])

@@ -6,8 +6,7 @@ import subprocess
 from dataclasses import dataclass
 from datetime import datetime
 
-from .policy import CEILING, RESERVE, RUNS, WINDOW
-from .results import classify, outcome, read_reported, read_result, read_started
+from .artifacts import CEILING, past_runs, read_records, spent
 
 WORKFLOW = ".github/workflows/skill-evals.yml"
 NOT_A_SUITE = {"sandbox-probe"}
@@ -86,73 +85,6 @@ def release_tags(root):
 def pinned_version(root, sha):
     found = re.search(r'CLAUDE_CODE_VERSION:\s*"?([\w.-]+)', git(root, "show", f"{sha}:{WORKFLOW}"))
     return found and found[1]
-
-
-@dataclass
-class Record:
-    """A case's latest complete run on main."""
-
-    commit: str
-    tag: str
-    version: str
-
-
-def past_runs(past):
-    """The workflow's finished runs on main, newest first, from the list the workflow saved."""
-    runs = [r for r in json.loads((past / "runs.json").read_text()) if r["branch"] == "main"]
-    return sorted(runs, key=lambda r: datetime.fromisoformat(r["started"]), reverse=True)
-
-
-def read_records(cases, past, commits, past_history):
-    runs = []
-    for run in past_history:
-        try:
-            info = json.loads((past / str(run["id"]) / "run.json").read_text())
-            commit, tag = str(info["commit"]), info["tag"] and str(info["tag"])
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        if commit in commits:
-            runs.append((run["id"], info, commit, tag))
-    # Newest commit first, because an old run can be started again. On the same commit, the later run.
-    age = {sha: i for i, sha in enumerate(commits)}
-    runs.sort(key=lambda r: age[r[2]])
-
-    records = {}
-    for run_id, info, commit, tag in runs:
-        results, reported = past / str(run_id), read_reported(past / "reported" / str(run_id))
-        for case in cases:
-            if case in records:
-                continue
-            caught_up = outcome(results, case)
-            if caught_up.state == "complete":
-                if case in reported:  # otherwise a drop could go unseen, so the case stays due
-                    records[case] = Record(commit, tag, caught_up.version)
-            elif caught_up.state == "not started":  # a suite run by hand: one file for all the suite's cases
-                try:
-                    part = read_result(results / case.split("/")[0] / "aggregate-result.json")[1][case]
-                    if classify(part, info["runs"]) == "complete":
-                        records[case] = Record(commit, tag, part.version)
-                except (ValueError, KeyError, TypeError):
-                    pass
-    return records
-
-
-def spent(past, now, past_history):
-    """What the scheduled runs of the last 7 days cost, incomplete ones and repeats included."""
-    total = 0.0
-    for run in past_history:
-        if run["event"] != "schedule" or now - datetime.fromisoformat(run["started"]) > WINDOW:
-            continue
-        results = past / str(run["id"])
-        calls = {f"{case}/{name}" for case, names in read_started(results).items() for name in names}
-        for path in results.rglob("aggregate-result.json"):
-            calls.discard(path.parent.relative_to(results).as_posix())
-            try:
-                total += read_result(path)[0]
-            except ValueError:
-                total += RESERVE * RUNS.get(path.parent.name, 1)  # as in outcome()
-        total += sum(RESERVE * RUNS[call.rsplit("/", 1)[1]] for call in calls)  # those that left no file
-    return total
 
 
 @dataclass

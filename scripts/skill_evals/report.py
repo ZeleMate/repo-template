@@ -1,12 +1,10 @@
 """Format the summary and report completed cases to GitHub."""
 
 import json
-import os
 import subprocess
 from datetime import datetime
 
-from .policy import CEILING, OVERDUE
-from .results import REPORTED
+from .artifacts import CEILING, OVERDUE, read_outcomes, read_reported, write_reported
 
 ISSUE_AUTHOR = "github-actions[bot]"
 
@@ -44,9 +42,9 @@ def gh(*args, data=None):
     return json.loads(out)
 
 
-def open_issues(repo, owner):
+def open_issues(repo, owner, call=gh):
     """{title: number} of the open issues that this workflow or the repository owner opened."""
-    pages = gh("--paginate", "--slurp", f"repos/{repo}/issues?state=open&per_page=100")
+    pages = call("--paginate", "--slurp", f"repos/{repo}/issues?state=open&per_page=100")
     return {
         i["title"]: i["number"]
         for page in pages
@@ -73,21 +71,23 @@ def issue_text(item, seen, plan, base, run_url):
     return "\n".join(lines)
 
 
-def update_issue(item, seen, plan, env):
+def update_issue(item, seen, plan, env, issues=None, call=gh):
     """Open an issue for a drop, or comment on the open one. A run without a drop only comments."""
     repo, owner = env["GITHUB_REPOSITORY"], env["GITHUB_REPOSITORY_OWNER"]
     base = f"{env['GITHUB_SERVER_URL']}/{repo}"
     run_url = f"{base}/actions/runs/{env['GITHUB_RUN_ID']}"
     title = f"Skill eval drop: {item['case']}"
-    number_ = open_issues(repo, owner).get(title)
+    if issues is None:
+        issues = open_issues(repo, owner, call=call)
+    number_ = issues.get(title)
     if seen.drop:
         body = issue_text(item, seen, plan, base, run_url)
         intro = f"The skill eval case `{item['case']}` got worse: with the plugin, the same check failed in at least two of three runs."
         if number_:
-            gh(f"repos/{repo}/issues/{number_}/comments", data={"body": f"It dropped again.\n\n{body}"})
+            call(f"repos/{repo}/issues/{number_}/comments", data={"body": f"It dropped again.\n\n{body}"})
         else:
             outro = "The judges' explanations are in the run's `skill-evals` artifact. Later catch-ups comment here. Close this issue when it's dealt with."
-            gh(
+            created = call(
                 f"repos/{repo}/issues",
                 data={
                     "title": title,
@@ -96,8 +96,10 @@ def update_issue(item, seen, plan, env):
                     "assignees": [owner],
                 },
             )
+            if isinstance(created, dict) and "number" in created:
+                issues[title] = created["number"]
     elif number_:
-        gh(
+        call(
             f"repos/{repo}/issues/{number_}/comments",
             data={
                 "body": f"A later run completed without a drop. Missed checks: {misses_text(seen)}.\n\n- Workflow run: {run_url}"
@@ -105,21 +107,30 @@ def update_issue(item, seen, plan, env):
         )
 
 
-def report_cases(plan, seen, earlier, env):
+def report_cases(plan, seen, earlier, env, reported_path, call=gh):
     """Report each complete case that isn't in `earlier`. Returns the cases for which a GitHub call failed."""
+    to_report = [
+        item for item in plan["due"] if seen[item["case"]].state == "complete" and item["case"] not in earlier
+    ]
+    if not to_report:
+        return []
+    try:
+        issues = open_issues(env["GITHUB_REPOSITORY"], env["GITHUB_REPOSITORY_OWNER"], call=call)
+    except (subprocess.SubprocessError, OSError, ValueError) as e:
+        print(f"::error::open issues couldn't be listed: {type(e).__name__}", flush=True)
+        return [item["case"] for item in to_report]
+
     reported, failed = [], []
-    for item in plan["due"]:
+    for item in to_report:
         case = item["case"]
-        if seen[case].state != "complete" or case in earlier:
-            continue
         try:
-            update_issue(item, seen[case], plan, env)
+            update_issue(item, seen[case], plan, env, issues=issues, call=call)
         except (subprocess.SubprocessError, OSError, ValueError) as e:
             print(f"::error::{case} couldn't be reported: {type(e).__name__}", flush=True)
             failed.append(case)
             continue
         reported.append(case)
-        REPORTED.write_text(json.dumps(reported))  # after each case, in case the job is stopped
+        write_reported(reported_path, reported)  # after each case, in case the job is stopped
     return failed
 
 
@@ -168,8 +179,24 @@ def summarise(plan, seen, evals_result, now):
     return "\n".join(lines) + "\n", bool(red)
 
 
-def write_summary(text):
+def write_summary(text, path=None):
     print(text)
-    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+    if path:
         with open(path, "a") as f:
             f.write(text)
+
+
+def report_run(root, plan, results, evals_result, earlier, env, now, reported_path, call=gh):
+    """Summarise the run, report complete cases to GitHub, and return True if green."""
+    seen = read_outcomes(root, plan, results)
+    summary, red = summarise(plan, seen, evals_result, now)
+    summary_path = env.get("GITHUB_STEP_SUMMARY")
+    write_summary(summary, summary_path)  # before the GitHub calls, so a failed one doesn't lose it
+    failed = report_cases(plan, seen, read_reported(earlier), env, reported_path, call=call)
+    if failed:
+        write_summary(
+            "\n**This run is red because a GitHub call failed.** These cases couldn't be reported, so they are still due:\n\n"
+            + "".join(f"- `{case}`\n" for case in failed),
+            summary_path,
+        )
+    return not (red or failed)
