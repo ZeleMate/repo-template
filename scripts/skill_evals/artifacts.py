@@ -215,13 +215,13 @@ def record_call(seen, results, case, name, checks=None):
     seen.assumed += assumed
     if case not in parts:
         seen.state = "broken"
-        return cost
-    part = parts[case]
-    seen.version = part.version
-    seen.runs += [r for r in part.runs if checks is None or set(r.checks) <= checks]
-    seen.state = classify(part, RUNS[name], checks)
-    if seen.state == "complete" and name == "first" and seen.misses:
-        seen.state = "unconfirmed"  # until the repeats are in
+    else:
+        part = parts[case]
+        seen.version = part.version
+        seen.runs += [r for r in part.runs if checks is None or set(r.checks) <= checks]
+        seen.state = classify(part, RUNS[name], checks)
+        if seen.state == "complete" and name == "first" and seen.misses:
+            seen.state = "unconfirmed"  # until the repeats are in
     return cost
 
 
