@@ -1,10 +1,11 @@
-"""Read-only assertions for one answer set. Run with the central workflow repo's tools."""
+"""Read-only assertions for one or more rendered answer sets. Run with the central workflow repo's tools."""
 
+import argparse
+import io
 import json
 import os
 import re
 import subprocess
-import sys
 import tomllib
 import unittest
 from pathlib import Path
@@ -114,6 +115,48 @@ class Rendered(unittest.TestCase):
         ]
         self.assertEqual([f for f in omitted if (self.repo / f).exists()], [])
         self.assertEqual([f for f in required if not (self.repo / f).exists()], [])
+
+    def test_identity(self):
+        repo_name = self.answers["repo_name"]
+        owner = self.answers["github_owner"]
+        bootstrap = (self.repo / "scripts/bootstrap-github.sh").read_text().splitlines()
+        self.assertIn(f'OWNER="{owner}"', bootstrap)
+        self.assertIn(f'REPO="{repo_name}"', bootstrap)
+        issue_config = yaml.safe_load((self.repo / ".github/ISSUE_TEMPLATE/config.yml").read_text())
+        if self.answers["visibility"] == "public":
+            urls = [link["url"] for link in issue_config.get("contact_links", [])]
+            self.assertIn(f"https://github.com/{owner}/{repo_name}/security/advisories/new", urls)
+        else:
+            self.assertNotIn("contact_links", issue_config)
+
+    def test_python(self):
+        if "python" not in self.languages:
+            return
+        folder = self.repo / self.folder("python")
+        project = tomllib.loads((folder / "pyproject.toml").read_text())["project"]
+        self.assertEqual(project["name"], self.answers["project_slug"])
+        self.assertEqual(project["name"], project["name"].lower())
+        floor = self.answers["python_version"]
+        cap = self.answers.get("python_max_version") or ""
+        expected = f">={floor}"
+        if cap:
+            major, minor = cap.split(".")
+            expected += f",<{major}.{int(minor) + 1}"
+        self.assertEqual(project["requires-python"], expected)
+
+    def test_evals(self):
+        workflow = self.workflows / "evals.yml"
+        self.assertEqual(workflow.exists(), self.answers["agentic"])
+        if not self.answers["agentic"]:
+            return
+        text = workflow.read_text()
+        self.assertEqual(len(re.findall(r"secrets\.", text)), 1)
+        expected_key = "${{ github.event_name != 'pull_request' && secrets.EVAL_ANTHROPIC_API_KEY || '' }}"
+        self.assertIn(f"ANTHROPIC_API_KEY: {expected_key}", text)
+
+    def test_gitignore(self):
+        lines = (self.repo / ".gitignore").read_text().splitlines()
+        self.assertEqual(lines[-1], "!.copier/.python-version")
 
     def test_main_is_checked_on_a_schedule(self):
         """An automerged update starts no push workflow, so only the schedule tests it on main."""
@@ -491,6 +534,40 @@ class Rendered(unittest.TestCase):
         self.assertNotIn("--squash", text)
 
 
+def run_all(repos: list[Path], *, verbose: bool = False, pattern: str | None = None) -> int:
+    loader = unittest.TestLoader()
+    if pattern:
+        loader.testNamePatterns = [f"*{pattern}*"]
+    failed: list[tuple[str, str]] = []
+    for repo in repos:
+        case = type("Rendered", (Rendered,), {"repo": repo})
+        suite = loader.loadTestsFromTestCase(case)
+        buf = io.StringIO()
+        result = unittest.TextTestRunner(stream=buf, verbosity=2 if verbose else 1).run(suite)
+        if result.wasSuccessful():
+            print(f"ok   {repo.name} ({result.testsRun} checks)")
+            if verbose:
+                print(buf.getvalue().rstrip())
+        else:
+            problems = len(result.failures) + len(result.errors)
+            print(f"FAIL {repo.name} ({problems} failed of {result.testsRun})")
+            failed.append((repo.name, buf.getvalue().rstrip()))
+    for name, output in failed:
+        print(f"\n--- {name} ---\n{output}")
+    if failed:
+        print(f"\nFAILED: {', '.join(name for name, _ in failed)}")
+        return 1
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-v", "--verbose", action="store_true", help="show individual test results")
+    parser.add_argument("-k", dest="pattern", help="only run tests matching this substring")
+    parser.add_argument("repos", nargs="+", type=Path, help="rendered repo directories to check")
+    args = parser.parse_args(argv)
+    return run_all(args.repos, verbose=args.verbose, pattern=args.pattern)
+
+
 if __name__ == "__main__":
-    Rendered.repo = Path(sys.argv.pop(1))
-    unittest.main()
+    raise SystemExit(main())

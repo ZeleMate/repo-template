@@ -4,9 +4,7 @@ import sys
 from pathlib import Path
 
 import yaml
-from jinja2 import Environment, StrictUndefined
-
-ROOT = Path(__file__).resolve().parents[2]
+from copier_context import ROOT, evaluate_defaults, load_config, make_env
 
 
 def question_gaps(questions, records):
@@ -29,24 +27,6 @@ def question_gaps(questions, records):
         for choice in choices:
             if choice not in values:
                 yield f"{name}: missing {choice!r}"
-
-
-def context(env, config, answers):
-    # Copier leaves computed questions out of .copier-answers.yml. Render their
-    # actual defaults in declaration order, including lang_dir and is_oss.
-    # As in a new repo: no answers file of an earlier render to read (previous_dir).
-    env.filters["fileglob"] = lambda _: []
-    data = answers | {"_copier_conf": {"dst_path": "."}}
-    for name, question in config.items():
-        if name.startswith("_") or name in data or "default" not in question:
-            continue
-        default = question["default"]
-        if question.get("when") is False:
-            rendered = env.from_string(str(default)).render(data)
-            data[name] = yaml.safe_load(rendered) if question["type"] in ("bool", "json") else rendered
-        elif question["type"] == "bool":  # e.g. publishes on a baseline repo
-            data[name] = yaml.safe_load(env.from_string(str(default)).render(data))
-    return data
 
 
 def path_gaps(env, source, repos):
@@ -75,10 +55,10 @@ def path_gaps(env, source, repos):
 
 
 def main(out, names):
-    config = yaml.safe_load((ROOT / "copier.yml").read_text())
+    config = load_config()
     records = {out / name: yaml.safe_load((out / name / ".copier-answers.yml").read_text()) for name in names}
-    env = Environment(undefined=StrictUndefined, **config["_envops"])
-    repos = {repo: context(env, config, answers) for repo, answers in records.items()}
+    env = make_env(config)
+    repos = {repo: evaluate_defaults(env, config, answers) for repo, answers in records.items()}
     gaps = [*question_gaps(config, records.values()), *path_gaps(env, ROOT / "template", repos)]
     if gaps:
         raise SystemExit("Answer-set coverage gaps:\n" + "\n".join(gaps))

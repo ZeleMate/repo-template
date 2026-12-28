@@ -5,10 +5,46 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from check_coverage import path_gaps, question_gaps
+from copier_context import evaluate_defaults, load_config, make_env
 from jinja2 import Environment
 
 
 class Coverage(unittest.TestCase):
+    def test_evaluate_defaults_fills_computed_and_skipped_booleans(self):
+        config = load_config()
+        env = make_env(config)
+        baseline = evaluate_defaults(
+            env,
+            config,
+            {"languages": [], "visibility": "private", "github_plan": "free", "license": "Proprietary"},
+        )
+        self.assertTrue(baseline["baseline"])
+        self.assertFalse(baseline["is_public"])
+        self.assertFalse(baseline["has_governance"])
+        self.assertFalse(baseline["is_oss"])
+        self.assertFalse(baseline["releases"])
+        self.assertFalse(baseline["publishes"])
+        self.assertEqual(baseline["lang_dir"], {})
+
+        python = evaluate_defaults(
+            env,
+            config,
+            {
+                "languages": ["python"],
+                "root_language": "python",
+                "visibility": "public",
+                "github_plan": "free",
+                "license": "MIT",
+                "releases": True,
+                "publishes": True,
+            },
+        )
+        self.assertFalse(python["baseline"])
+        self.assertTrue(python["is_public"])
+        self.assertTrue(python["has_governance"])
+        self.assertTrue(python["is_oss"])
+        self.assertEqual(python["lang_dir"], {"python": "."})
+
     def test_choice_values_and_conditions(self):
         questions = {
             "tools": {"choices": {"One": "a", "Two": "b"}, "multiselect": True},

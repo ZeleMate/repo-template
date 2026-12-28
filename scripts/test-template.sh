@@ -86,26 +86,21 @@ generate_and_verify() {
   return "$rc"
 }
 
-parallel generate_and_verify "${!SETS[@]}"
+parallel --fatal-exit 3 --label set_label generate_and_verify "${!SETS[@]}"
 
 echo "==> template assertions"
 # Read-only checks use the same locked YAML parser as the central workflow.
+# Offline copier.yml and coverage-checker unit tests run in ./scripts/test.sh.
 test_python=(uv run --locked --no-build --project "$CENTRAL_DIR/tools" python)
-check "coverage checker detects gaps" "${test_python[@]}" "$TEMPLATE/tests/template/test_coverage.py"
-check "an update never moves a language" "${test_python[@]}" "$TEMPLATE/tests/template/check_root_language.py"
 check "answer sets cover the template" "${test_python[@]}" "$TEMPLATE/tests/template/check_coverage.py" "$OUT" "${SETS[@]}"
-for s in "${SETS[@]}"; do
-  check "$s: rendered files" "${test_python[@]}" "$TEMPLATE/tests/template/check_rendered.py" "$(at "$s")"
-done
+rendered_dirs=()
+for s in "${SETS[@]}"; do rendered_dirs+=("$(at "$s")"); done
+check "rendered files" "${test_python[@]}" "$TEMPLATE/tests/template/check_rendered.py" "${rendered_dirs[@]}"
 
-# These checks cover specific branches of the answer table independently of the recorded answers.
-check "ts: Oxlint is the default" test -f "$(at ts)/.oxlintrc.json"
-check "ts-eslint: selects ESLint" test -f "$(at ts-eslint)/eslint.config.js"
+# These checks pin answer-table combinations that branch coverage alone doesn't require.
 check "go-priv: version floor is the newest known version" grep -Eq "^go_version: '?$GO_NEWEST'?$" "$(at go-priv)/.copier-answers.yml"
-check "base-pub: extra ecosystems" grep -q 'package-ecosystem: bun' "$(at base-pub)/.github/dependabot.yml"
-check "py-extra: extra ecosystem alongside uv" grep -q 'package-ecosystem: docker' "$(at py-extra)/.github/dependabot.yml"
-check "rs: public crate" test -f "$(at rs)/CODE_OF_CONDUCT.md"
 check "multi: proprietary crate" grep -qx 'license: Proprietary' "$(at multi)/.copier-answers.yml"
+check "cased: keeps repo_name case and lowercases project_slug" sh -c 'grep -qx "repo_name: LegalQA_v2" "$1" && grep -qx "project_slug: legalqa-v2" "$1"' _ "$(at cased)/.copier-answers.yml"
 
 check "py: verify ran the profile's Python checks" ran py "typecheck: uv run pyright -p pyproject.toml" "test: uv run pytest --cov" "build: uv build"
 check "ts: verify ran the profile's TypeScript checks" ran ts "format: pnpm run format:check" "lint: pnpm run lint" "test: pnpm run test:coverage"
@@ -162,29 +157,14 @@ done
 
 check "ci-local.yml survives a successful recopy" recopy_local "$(at py-extra)"
 
-cased() (
-  cd "$1" &&
-    grep -qx 'REPO="LegalQA_v2"' scripts/bootstrap-github.sh &&
-    grep -q 'example/LegalQA_v2/security' .github/ISSUE_TEMPLATE/config.yml &&
-    grep -qx 'name = "legalqa-v2"' pyproject.toml &&
-    grep -qx 'requires-python = ">=3.11,<3.13"' pyproject.toml &&
-    grep -Fq '["3.11", "3.12"]' .github/workflows/ci.yml
-)
-check "cased: GitHub name, lowercase slug and Python cap" cased "$(at cased)"
 gitignore() (
   local rc=0
   cd "$1" || return 1
-  [[ $(tail -n 1 .gitignore) == '!.copier/.python-version' ]] || return 1
   printf '.python-version\n' | cat - .gitignore > .gi && mv .gi .gitignore || return 1
   git check-ignore -q .copier/.python-version || rc=$?
   [[ $rc = 1 ]]
 )
-check "gitignore re-includes the CI tools' .python-version last" gitignore "$(at cased)"
-
-# shellcheck disable=SC2016 # GitHub's expression
-EVAL_KEY="\${{ github.event_name != 'pull_request' && secrets.EVAL_ANTHROPIC_API_KEY || '' }}"
-# shellcheck disable=SC2016 # $1 and $2 belong to the inner sh
-check "evals: a pull request never gets the model API key" sh -c '[ "$(grep -c "secrets\." "$1")" = 1 ] && grep -qF "ANTHROPIC_API_KEY: $2" "$1"' _ "$(at py)/.github/workflows/evals.yml" "$EVAL_KEY"
+check "gitignore re-includes the CI tools' .python-version when a rule ignores it" gitignore "$(at cased)"
 
 if command -v shellcheck >/dev/null; then
   for s in "${SETS[@]}"; do
@@ -258,7 +238,7 @@ if [[ -n "$PREV_TAG" ]]; then
   for i in "${!SETS[@]}"; do
     [[ ${FLAGS[i]} != update ]] || updates+=("$i")
   done
-  parallel update_from_tag "${updates[@]}"
+  parallel --label set_label update_from_tag "${updates[@]}"
 else
   echo "==> SKIP copier update cases: no tag reachable from HEAD (fetch tags, or set PREV_TAG)"
 fi

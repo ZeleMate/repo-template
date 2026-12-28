@@ -3,6 +3,8 @@
 set -euo pipefail
 # shellcheck source=tests/template/runner.sh
 source "$(dirname "$0")/runner.sh"
+# shellcheck source=tests/template/generate.sh
+source "$(dirname "$0")/generate.sh"
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 cd "$OUT"
@@ -29,10 +31,26 @@ for JOBS in 1 2 4; do
   [[ $(tail -2 log) = $'2\n1' ]]
 done
 
-# A failed generation must stop the runner before any probes modify a partial repo.
-generate_and_verify() { return 3; }
-if (parallel generate_and_verify 0) >log; then exit 1; fi
-grep -q 'FAIL one (generate_and_verify)' log
+# Non-fatal exit codes collect failures via --label without aborting the runner.
+nonfatal() { [[ $1 = 0 ]] && return 2; echo "ran $1"; }
+JOBS=2 failed=()
+parallel --fatal-exit 3 --label set_label nonfatal 0 1 >log
+[[ ${#failed[@]} = 1 && ${failed[0]} = 'one (nonfatal)' ]]
+grep -q 'FAIL one (nonfatal) (exit 2)' log
+grep -q 'ran 1' log
+
+# A matching --fatal-exit stops launching queued items, drains running ones, and exits 1.
+abort_worker() {
+  if [[ $1 = 0 ]]; then return 9; fi
+  touch "$OUT/ran-$1"
+}
+JOBS=1
+if (parallel --fatal-exit 9 --label set_label abort_worker 0 1) >log; then exit 1; fi
+grep -q 'FAIL one (abort_worker) (exit 9)' log
+[[ ! -e "$OUT/ran-1" ]]
+
+# Unknown parallel options fail fast.
+if (parallel --unknown worker 0) 2>/dev/null; then exit 1; fi
 
 # The marker survives when Copier fails before writing anything. That must still fail.
 git init -q -b main repo
