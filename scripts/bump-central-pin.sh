@@ -7,22 +7,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tag="${1:-}"; force="${2:-}"
-[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: bump-central-pin.sh vX.Y.Z [--force]" >&2; exit 2; }
-central=$(./scripts/check-central-pins.sh --repo)
-repo="https://github.com/$central.git"
-
-# An annotated tag lists the commit as <tag>^{}; a lightweight tag lists it directly.
-refs=$(git ls-remote "$repo" "refs/tags/$tag" "refs/tags/$tag^{}")
-sha=$(awk '$2 ~ /\^\{\}$/ {print $1}' <<<"$refs")
-[[ -n "$sha" ]] || sha=$(awk '{print $1}' <<<"$refs" | head -1)
-[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "tag $tag not found in $repo" >&2; exit 1; }
-
-current=$(./scripts/check-central-pins.sh --tag)
-newest=$(printf '%s\n%s\n' "$current" "$tag" | sort -V | tail -1)
-if [[ "$newest" != "$tag" && "$force" != "--force" ]]; then
-  echo "refusing to move the pin back from $current to $tag (pass --force)" >&2; exit 1
-fi
-
-python3 skills/repo-template-maintain/scripts/action_pins.py rewrite "$sha" "$tag"
-./scripts/check-central-pins.sh
+exec python3 skills/repo-template-maintain/scripts/action_pins.py bump-central "$@"

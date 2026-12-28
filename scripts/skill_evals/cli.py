@@ -19,15 +19,15 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .artifacts import REPORTED_FILE
 from .planning import current_run, make_plan
-from .report import report_cases, summarise, write_summary
-from .results import read_outcomes, read_reported
-from .runner import run_plan
+from .report import gh, report_run
+from .runner import run_evals, run_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def main():
+def main(argv=None, stdin=None, env=None, *, run_call=run_evals, gh_call=gh, now=None, reported_path=None):
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -53,8 +53,10 @@ def main():
         required=True,
         help="directory with the reported.json of earlier attempts, if any",
     )
-    args = parser.parse_args()
-    now = datetime.now(timezone.utc)
+    args = parser.parse_args(argv)
+    now = datetime.now(timezone.utc) if now is None else now
+    stdin = sys.stdin if stdin is None else stdin
+    env = os.environ if env is None else env
 
     if args.command == "plan":
         if not args.run_only and not (args.past and args.claude_version):
@@ -66,18 +68,20 @@ def main():
         )
         print(json.dumps(plan))
         return 0
-    plan = json.load(sys.stdin)
+    plan = json.load(stdin)
     if args.command == "run":
         if not plan["scheduled"] and args.max_cost_usd is None:
             parser.error("a catch-up started by hand needs --max-cost-usd")
-        return 0 if run_plan(ROOT, plan, args.out, args.max_cost_usd) else 1
-    seen = read_outcomes(ROOT, plan, args.results)
-    summary, red = summarise(plan, seen, args.evals_result, now)
-    write_summary(summary)  # before the GitHub calls, so a failed one doesn't lose it
-    failed = report_cases(plan, seen, read_reported(args.earlier), os.environ)
-    if failed:
-        write_summary(
-            "\n**This run is red because a GitHub call failed.** These cases couldn't be reported, so they are still due:\n\n"
-            + "".join(f"- `{case}`\n" for case in failed)
-        )
-    return 1 if red or failed else 0
+        return 0 if run_plan(ROOT, plan, args.out, args.max_cost_usd, call=run_call) else 1
+    ok = report_run(
+        ROOT,
+        plan,
+        args.results,
+        args.evals_result,
+        args.earlier,
+        env,
+        now,
+        Path(REPORTED_FILE) if reported_path is None else reported_path,
+        call=gh_call,
+    )
+    return 0 if ok else 1

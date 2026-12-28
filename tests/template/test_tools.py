@@ -1,46 +1,50 @@
 """Development tools and the independently distributed plugin must agree."""
 
-import json
 import re
+import sys
 import unittest
+from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def version(value):
-    return tuple(map(int, value.split(".")))
+sys.path.insert(0, str(ROOT / "skills/repo-template-maintain/scripts"))
+import action_pins
 
 
 class Tools(unittest.TestCase):
     def test_pins(self):
-        pins = json.loads((ROOT / "scripts/dev-tools.json").read_text())
+        dev_tools = action_pins.discover_dev_tools(ROOT)
         for tool in ("copier", "pre-commit", "pyyaml"):
-            self.assertRegex(pins[tool], r"^\d+\.\d+\.\d+$")
-        for path in (
-            "repo-new/SKILL.md",
-            "repo-adopt/SKILL.md",
-            "repo-template-update/SKILL.md",
-            "repo-template-update/scripts/compare-update.sh",
-        ):
-            with self.subTest(path=path):
-                text = (ROOT / "skills" / path).read_text()
-                commands = re.findall(r"\buvx .*?copier\S*", text)
-                self.assertEqual(
-                    set(commands), {f'uvx --no-build --exclude-newer "7 days" copier@{pins["copier"]}'}
-                )
+            self.assertRegex(dev_tools[tool], r"^\d+\.\d+\.\d+$")
+
+        copier = action_pins.discover_copier_pins(ROOT)
+        self.assertEqual(copier.dev_tools_version, dev_tools["copier"])
+        expected_skill_files = {
+            Path("skills/repo-new/SKILL.md"),
+            Path("skills/repo-adopt/SKILL.md"),
+            Path("skills/repo-template-update/SKILL.md"),
+            Path("skills/repo-template-update/scripts/compare-update.sh"),
+        }
+        commands_by_file: dict[Path, set[str]] = defaultdict(set)
+        for pin in copier.skill_pins:
+            commands_by_file[pin.path].add(pin.command)
+        self.assertEqual(set(commands_by_file), expected_skill_files)
+        expected_command = f'uvx --no-build --exclude-newer "7 days" copier@{copier.dev_tools_version}'
+        for path in sorted(expected_skill_files):
+            with self.subTest(path=str(path)):
+                self.assertEqual(commands_by_file[path], {expected_command})
 
         # Installed skills work independently of the template development checkout.
-        for script in ("repo-new/scripts/verify-generated.sh", "repo-template-maintain/scripts/list-pins.sh"):
-            with self.subTest(script=script):
-                text = (ROOT / "skills" / script).read_text()
-                self.assertIn(f"--from pyyaml=={pins['pyyaml']} python", text)
+        verify_script = (ROOT / "skills/repo-new/scripts/verify-generated.sh").read_text()
+        self.assertIn(f"--from pyyaml=={dev_tools['pyyaml']} python", verify_script)
+        list_pins_script = (ROOT / "skills/repo-template-maintain/scripts/list-pins.sh").read_text()
+        self.assertNotIn("pyyaml", list_pins_script)
 
-        project = (ROOT / "template/.copier/pyproject.toml.jinja").read_text()
-        floor = re.search(r'"copier>=([\d.]+)"', project)[1]
-        minimum = re.search(r'_min_copier_version: *"([\d.]+)"', (ROOT / "copier.yml").read_text())[1]
-        self.assertLessEqual(version(minimum), version(floor))
-        self.assertLessEqual(version(floor), version(pins["copier"]))
+        self.assertIsNotNone(copier.min_version)
+        self.assertIsNotNone(copier.floor)
+        self.assertIsNotNone(copier.dev_tools_version)
+        self.assertLessEqual(action_pins.compare_versions(copier.min_version, copier.floor), 0)
+        self.assertLessEqual(action_pins.compare_versions(copier.floor, copier.dev_tools_version), 0)
 
     def test_eval_scaffolds_run_the_pinned_copier(self):
         # They run outside the eval sandbox, next to the process that holds the Claude token.

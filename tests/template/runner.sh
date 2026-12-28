@@ -17,40 +17,48 @@ answer_set() {
 }
 # shellcheck disable=SC2034 # the caller reads args
 args_of() { args=("${ARGS[@]:START[$1]:COUNT[$1]}"); }
+set_label() { printf '%s (%s)' "${SETS[$2]}" "$1"; }
 
+# parallel [--fatal-exit <code>] [--label <fn>] <worker> [item...]
 # Keep at most JOBS children active on Bash 3.2. Wait exactly once for each pid,
 # collecting exit codes and output in table order, including for failed workers.
+# When --fatal-exit matches a worker's exit code, stop starting new items, drain
+# already-running children, and exit 1.
 parallel() {
-  local worker=$1 next=0 i index rc fatal=0 label
+  local fatal_exit='' label_fn='' worker next=0 i item rc fatal=0 label
+  while [[ ${1:-} == --* ]]; do
+    case "$1" in
+      --fatal-exit) fatal_exit=${2:?missing exit code for --fatal-exit}; shift 2 ;;
+      --label) label_fn=${2:?missing function for --label}; shift 2 ;;
+      --) shift; break ;;
+      *) echo "parallel: unknown option '$1'" >&2; exit 2 ;;
+    esac
+  done
+  worker=${1:?usage: parallel [--fatal-exit <code>] [--label <fn>] <worker> [item...]}
   shift
-  local -a pids rows
-  rows=("$@")
+  local -a pids items
+  items=("$@")
   for ((i=0; i<$#; i++)); do
-    while ((next < $# && next < i + JOBS)); do
-      index=${rows[next]}
-      "$worker" "$index" >"$OUT/.$worker-$index.log" 2>&1 &
+    while ((fatal == 0 && next < $# && next < i + JOBS)); do
+      item=${items[next]}
+      "$worker" "$item" >"$OUT/.$worker-$item.log" 2>&1 &
       pids[next]=$!
       next=$((next+1))
     done
-    index=${rows[i]}
+    ((i < next)) || break
+    item=${items[i]}
     rc=0; wait "${pids[i]}" || rc=$?
-    cat "$OUT/.$worker-$index.log"
+    cat "$OUT/.$worker-$item.log"
     if [[ $rc != 0 ]]; then
-      label="$worker row $index"
-      if [[ $worker = generate_and_verify || $worker = update_from_tag ]]; then label="${SETS[index]} ($worker)"; fi
+      if [[ -n $label_fn ]]; then
+        label=$("$label_fn" "$worker" "$item")
+      else
+        label="$worker row $item"
+      fi
       echo "    FAIL $label (exit $rc)"
       failed+=("$label")
-      if [[ $worker = generate_and_verify && $rc = 3 ]]; then fatal=1; fi
+      if [[ -n $fatal_exit && $rc = "$fatal_exit" ]]; then fatal=1; fi
     fi
   done
-  # Drain the queue before stopping. Never run probes on a partial copy.
   if [[ $fatal = 1 ]]; then exit 1; fi
 }
-# Success requires both a completed recopy and preservation of the repo-owned edit.
-recopy_local() (
-  cd "$1" &&
-    echo '# mine' >> .github/workflows/ci-local.yml &&
-    git add -A && git -c user.name=t -c user.email=t@example.com commit -qm init &&
-    "$TEMPLATE/scripts/dev-tool.sh" copier recopy --trust --defaults --quiet --vcs-ref HEAD --overwrite . &&
-    grep -qx '# mine' .github/workflows/ci-local.yml
-)

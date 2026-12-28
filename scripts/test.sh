@@ -13,6 +13,8 @@ trap 'rm -rf "$OUT"' EXIT
 
 run_test() {
   case "$1" in
+    tests/template/test_coverage.py|tests/template/test_root_language.py)
+      ./scripts/dev-tool.sh copier-python "$1" ;;
     *.py) python3 "$1" ;;
     shellcheck) shellcheck -x -S warning scripts/*.sh skills/*/scripts/*.sh tests/*/bin/gh tests/*/*.sh evals/*/*/place-files.sh ;;
     *) bash "$1" ;;
@@ -22,8 +24,6 @@ run_test() {
 tests=() pids=() failed=()
 for t in tests/*/test_*.py tests/*/test_*.sh scripts/test-github-settings.sh scripts/test-template-update-check.sh shellcheck; do
   [[ $t == *"$only"* ]] || continue
-  # test-template.sh runs this one: it needs Jinja from the central workflow repo's locked tools.
-  [[ $t != tests/template/test_coverage.py ]] || continue
   if [[ $t = shellcheck ]] && ! command -v shellcheck >/dev/null; then echo "skip shellcheck (not installed)"; continue; fi
   tests+=("$t")
 done

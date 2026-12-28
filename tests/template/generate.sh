@@ -19,3 +19,12 @@ update_generated() {
     cmp "$OUT/.lock-$name" .copier/uv.lock &&
     uv lock --check --project .copier
 }
+
+# Success requires both a completed recopy and preservation of the repo-owned edit.
+recopy_local() (
+  cd "$1" &&
+    echo '# mine' >> .github/workflows/ci-local.yml &&
+    git add -A && git -c user.name=t -c user.email=t@example.com commit -qm init &&
+    "$TEMPLATE/scripts/dev-tool.sh" copier recopy --trust --defaults --quiet --vcs-ref HEAD --overwrite . &&
+    grep -qx '# mine' .github/workflows/ci-local.yml
+)

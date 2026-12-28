@@ -1,43 +1,31 @@
 """Which language sits at the repo root after an update, for the answers a repo can come from (ADR 0012)."""
 
-import json
 import unittest
-from pathlib import Path
-from types import SimpleNamespace
 
-import yaml
-from jinja2 import Environment, StrictUndefined
+from copier_context import base_context, eval_default, load_config, make_env, render_field
 
-CONFIG = yaml.safe_load((Path(__file__).resolve().parents[2] / "copier.yml").read_text())
+CONFIG = load_config()
 
 
 def render(languages, previous=None, given=None):
     """The folder of each language, or the validator's message. `previous`: the repo's last answers."""
-    env = Environment(undefined=StrictUndefined, **CONFIG["_envops"])
-    env.filters["fileglob"] = lambda path: [path] if previous is not None else []
-    data = {
-        "languages": languages,
-        "_copier_conf": SimpleNamespace(dst_path="."),
-        "_external_data": {"previous": previous},
-    }
-
-    def field(question, name="default"):
-        return env.from_string(CONFIG[question][name]).render(data).strip()
+    env = make_env(CONFIG, has_previous=previous is not None)
+    data = base_context(previous=previous) | {"languages": languages}
 
     def refusal(answer):
         data["root_language"] = answer
-        return field("root_language", "validator")
+        return render_field(env, CONFIG, "root_language", data, "validator").strip()
 
-    data["previous_dir"] = json.loads(field("previous_dir"))
+    data["previous_dir"] = eval_default(env, CONFIG, "previous_dir", data)
     # Copier's order: the answer given with -d, else the recorded one if it is still valid, else the default.
     recorded = (previous or {}).get("root_language")
     if given is not None:
         if message := refusal(given):
             return message
     elif recorded is None or refusal(recorded):
-        data["root_language"] = field("root_language")
+        data["root_language"] = render_field(env, CONFIG, "root_language", data).strip()
         assert not refusal(data["root_language"])
-    return json.loads(field("lang_dir"))
+    return eval_default(env, CONFIG, "lang_dir", data)
 
 
 def answers(*languages, **root):
