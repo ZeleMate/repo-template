@@ -6,7 +6,7 @@ This spec covers what makes a case due, when the catch-up runs, how the weekly c
 
 It comes from the map [Skill evals run when the skills change](https://github.com/ZeleMate/repo-template/issues/115). Each section names the closed tickets it comes from. A point marked _Settled in this spec_ is one the tickets left open. The research is in [skill-eval-cost-and-noise.md](../research/skill-eval-cost-and-noise.md) and [skill-eval-spend-ceiling.md](../research/skill-eval-spend-ceiling.md).
 
-The workflow uses one trigger table and one command-line entry point. The modules in `scripts/skill_evals/` separate planning, execution and reporting. They share the limits in `policy.py` and the result interpretation in `results.py`.
+The workflow uses one trigger table and one command-line entry point. The modules in `scripts/skill_evals/` separate planning, execution and reporting. They share the limits, artifact layout, cost accounting and result interpretation in `artifacts.py`.
 
 Out of scope:
 - Gating merges on eval scores: too noisy at a few runs per case with LLM judges.
