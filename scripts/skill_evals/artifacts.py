@@ -231,10 +231,10 @@ def outcome(results, case, checks=None, started=()):
     for name in RUNS:
         path = call_result_path(results, case, name)
         if not path.exists() and name not in started:
-            return seen
+            break
         record_call(seen, results, case, name, checks)
         if seen.state != "unconfirmed":
-            return seen
+            break
     return seen
 
 

@@ -5,5 +5,5 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ROOT="$(cd "${1:-.}" && pwd)" || exit 2
-exec python3 "$HERE/action_pins.py" report "$ROOT"
+cd "${1:-.}" || exit 2
+exec python3 "$HERE/action_pins.py" report

@@ -28,7 +28,7 @@ REMOTE = re.compile(
     r"(?P<sha>[a-f0-9]{40})(?P=quote)\s+#\s*(?P<tag>v?\d+\.\d+\.\d+)\s*",
     re.ASCII,
 )
-LOCAL_REF = re.compile(r"""(['"]?)(?:\./|\$/)[\w./-]+\1(?:\s+#.*)?\s*""")
+LOCAL_REF = re.compile(r"""^(['"]?)(?:\./|\$/)[\w./-]+\1$""")
 
 SEMVER_TAG = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
 COMMIT_SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -65,8 +65,8 @@ TOOLCHAIN_DEFAULT_KEYS = (
     "rust_msrv",
     "go_version",
 )
-YAML_TOP_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$")
-YAML_CHILD_KEY = re.compile(r"^(\s+)([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$")
+YAML_TOP_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):(.*)$")
+YAML_CHILD_KEY = re.compile(r"^([ \t]+)([A-Za-z_][A-Za-z0-9_-]*):(.*)$")
 YAML_BLOCK_SCALAR = re.compile(r"^[|>][+-]?\d*(?:\s+#.*)?$")
 
 
@@ -378,7 +378,7 @@ def parse(path: Path, text: str) -> Iterator[Pin]:
                 raise ValueError(f"{path}:{number}: put uses on its own line")
             continue
         value = line[key.end() :]
-        if LOCAL_REF.fullmatch(value):
+        if LOCAL_REF.fullmatch(_strip_inline_comment(value)):
             continue
         match = REMOTE.fullmatch(value)
         if not match:
@@ -570,6 +570,14 @@ def discover_copier_pins(root: Path = Path(".")) -> CopierPins:
     )
 
 
+def _strip_inline_comment(value: str) -> str:
+    """Strip an inline `# ...` YAML comment preceded by whitespace without regex backtracking."""
+    for index, char in enumerate(value):
+        if char == "#" and index > 0 and value[index - 1].isspace():
+            return value[:index].rstrip()
+    return value.rstrip()
+
+
 def _parse_yaml_scalar(raw: str) -> str:
     value = raw.strip()
     if not value:
@@ -580,9 +588,7 @@ def _parse_yaml_scalar(raw: str) -> str:
         if end == -1:
             raise ValueError(f"unterminated quoted YAML scalar: {raw!r}")
         return value[1:end]
-    # Unquoted scalar: strip inline comment preceded by whitespace.
-    value = re.sub(r"\s+#.*$", "", value).strip()
-    return value
+    return _strip_inline_comment(value)
 
 
 def parse_copier_defaults(text: str) -> dict[str, str]:
@@ -932,8 +938,7 @@ def main(argv: Sequence[str] | None = None, lookup: UpstreamLookup | None = None
     update = commands.add_parser("rewrite")
     update.add_argument("sha")
     update.add_argument("tag")
-    report = commands.add_parser("report")
-    report.add_argument("root", nargs="?", default=".")
+    commands.add_parser("report")
     commands.add_parser("check-actions")
     bump = commands.add_parser("bump-central")
     bump.add_argument("tag", nargs="?", default="")
@@ -942,7 +947,7 @@ def main(argv: Sequence[str] | None = None, lookup: UpstreamLookup | None = None
     args = parser.parse_args(argv)
 
     if args.command == "report":
-        print(render_pin_report(Path(args.root), lookup=lookup))
+        print(render_pin_report(Path("."), lookup=lookup))
         return 0
 
     if args.command == "check-actions":

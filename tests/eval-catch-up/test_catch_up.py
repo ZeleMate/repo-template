@@ -772,7 +772,7 @@ class Report(RunCase):
                 return [[]] if data is None else {}
 
             argv = ["report", "--results", str(self.out), "--evals-result", "success",
-                    "--earlier", str(self.tmp / "none"), "--reported", str(self.reported)]
+                    "--earlier", str(self.tmp / "none")]
             self.reported.unlink(missing_ok=True)
             with contextlib.redirect_stdout(io.StringIO()):
                 rc = cli.main(
@@ -781,6 +781,7 @@ class Report(RunCase):
                     env={**ENV, "GITHUB_STEP_SUMMARY": str(summary)},
                     gh_call=gh,
                     now=NOW,
+                    reported_path=self.reported,
                 )
             self.assertEqual(rc, code)
             self.assertIn("**Drop**", summary.read_text())

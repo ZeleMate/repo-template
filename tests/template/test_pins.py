@@ -526,7 +526,7 @@ class Pins(unittest.TestCase):
         self.assertIn("copier (_min_copier_version)", report)
 
     def test_report_requires_copier_yml(self):
-        err = self.cli("report", str(self.root), exit_code=2)
+        err = self.cli("report", exit_code=2)
         self.assertIn("has no copier.yml", err)
 
     def test_verify_action_pins_success(self):

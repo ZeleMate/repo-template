@@ -27,7 +27,7 @@ from .runner import run_evals, run_plan
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def main(argv=None, stdin=None, env=None, *, run_call=run_evals, gh_call=gh, now=None):
+def main(argv=None, stdin=None, env=None, *, run_call=run_evals, gh_call=gh, now=None, reported_path=None):
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -53,12 +53,6 @@ def main(argv=None, stdin=None, env=None, *, run_call=run_evals, gh_call=gh, now
         required=True,
         help="directory with the reported.json of earlier attempts, if any",
     )
-    p.add_argument(
-        "--reported",
-        type=Path,
-        default=Path(REPORTED_FILE),
-        help="file to write the reported cases to (default: reported.json)",
-    )
     args = parser.parse_args(argv)
     now = datetime.now(timezone.utc) if now is None else now
     stdin = sys.stdin if stdin is None else stdin
@@ -80,6 +74,14 @@ def main(argv=None, stdin=None, env=None, *, run_call=run_evals, gh_call=gh, now
             parser.error("a catch-up started by hand needs --max-cost-usd")
         return 0 if run_plan(ROOT, plan, args.out, args.max_cost_usd, call=run_call) else 1
     ok = report_run(
-        ROOT, plan, args.results, args.evals_result, args.earlier, env, now, args.reported, call=gh_call
+        ROOT,
+        plan,
+        args.results,
+        args.evals_result,
+        args.earlier,
+        env,
+        now,
+        Path(REPORTED_FILE) if reported_path is None else reported_path,
+        call=gh_call,
     )
     return 0 if ok else 1
