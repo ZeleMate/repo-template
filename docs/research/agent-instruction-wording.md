@@ -31,13 +31,14 @@ The wrong runs without rules were all merges: after a failed or outdated review,
 | Text | Before | After |
 |---|---|---|
 | `docs/agent-rules.md` (Python and Go, agentic) | 594 words | 549 |
-| `REVIEW.md` | 364 | 180 |
+| `REVIEW.md` (agentic) | 364 | 243 |
 | `code-reviewer` skill | 172 | 122 |
 | `spec-review` skill | 226 | 167 |
 
-- **`REVIEW.md`:** on a PR with 14 planted problems, models found 12 to 13 without a rubric and 14 with the old one. A first short version made Neon miss that customer questions were logged, twice. With "no secrets or personal data end up in code or logs" back in, it found all 14 each time. Without a rubric, no review had the `NEEDS OWNER` line.
+- **`REVIEW.md`:** on a PR with 14 planted problems, models found 12 to 13 without a rubric and 14 with the old one. A first short version made Neon miss that customer questions were logged, twice. With personal data named again, it found all 14 each time. The security checks stay named one by one, because the planted problems didn't cover them all. Without a rubric, no review had the `NEEDS OWNER` line.
 - **"When an operation is blocked, ask"** also covers a missing command. The rule now names permission denials, and lets the agent carry on without the step.
 - **"Merge only when you've been asked to"** could be read as overriding a maintainer's standing instruction. The rule now counts one.
+- **"Creating the label if needed"** is gone. The label was missing in the test repo, and the agent created it in 27 of 27 runs that should stop.
 - **`spec-review`** stopped when there was no issue or ADR, even if the request was in the chat. It now uses that request.
 
 The other two undone cuts were in the maintainer's personal skills.
@@ -46,5 +47,5 @@ The other two undone cuts were in the maintainer's personal skills.
 
 - Few runs per cell, one toy repo, and situations written for this test. They show that a cut did no visible harm, not that two versions are equal.
 - The situations in text (65 for the rules) were too easy to tell the versions apart.
-- The agentic lines dropped from the rubric (irreversible actions, limits, prompt contents) now rest on `docs/agent-policy.md`. The planted problems tested only schema validation and spending.
+- The planted problems didn't test every line of the rubric. New dependencies, races and most agentic checks weren't tried.
 - `code-reviewer` had two runs, on Opus only: it found the planted problems, and said it had nothing to review when the diff was empty.

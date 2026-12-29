@@ -8,7 +8,17 @@ Judge the change by "Before you merge" in [docs/agent-rules.md](docs/agent-rules
 
 ## Then review it
 
-Check that the change does what its issue, ADR or spec asked and nothing more, that it's correct and secure, that no secrets or personal data end up in code or logs, and that tests cover the failure paths. Actions are pinned to a full SHA.[% if agentic %] Model and tool output is validated against a schema before use, and agents stay inside `docs/agent-policy.md`.[% endif +%]
+Check that the change does what its issue, ADR or spec asked and nothing more, that it's correct, and that tests cover the failure paths. Look hardest at:
+
+- secrets or personal data in code, logs or prompts
+- user or model output that reaches a shell, SQL, HTML, a file path or `eval`
+- missing authentication or authorization
+- new dependencies that aren't real, maintained, needed or licence-compatible
+- swallowed failures, unbounded retries and races
+- CI with wider permissions, untrusted input in `run:`, or actions without a full SHA
+[% if agentic %]
+- agents with tool permissions missing from `docs/agent-policy.md`, model or tool output used without schema validation, untrusted content that can steer them, irreversible actions without human approval, or no iteration, token or cost limit
+[% endif %]
 
 ## Severity
 
