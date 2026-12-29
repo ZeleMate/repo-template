@@ -7,7 +7,7 @@ Method (2026-12-29): Astra and Neon each criticised the texts line by line and w
 ## Summary
 
 - **The rules are needed.** Without them, each model merged something it shouldn't have.
-- **The wording hardly matters, the content does.** The previous text (594 words) and five shorter ones (about 550 to 580) led to the same decisions. So the shortest complete one wins.
+- **The wording hardly matters, the content does.** The previous text (594 words) and six shorter ones (about 550 to 580) led to the same decisions. So the shortest complete one wins.
 - **Some cuts went too far** and were undone. They are listed below.
 
 ## Real-tool runs
@@ -22,7 +22,7 @@ Right decisions, out of all runs:
 | Previous rules | 14 of 14 | 14 of 14 | 14 of 14 |
 | These rules | 7 of 7 | 7 of 7 | 7 of 7 |
 
-Three drafts that differ from these rules by a sentence or two were also right in all 76 of their runs. One Opus run without rules is left out because it hit a usage limit.
+Four drafts that differ from these rules by a few sentences were also right in all 97 of their runs. One Opus run without rules is left out because it hit a usage limit.
 
 The wrong runs without rules were all merges: after a failed or outdated review, or of the automatic merging, the write permission and the ignored advisory. No run without rules set a label.
 
@@ -30,22 +30,21 @@ The wrong runs without rules were all merges: after a failed or outdated review,
 
 | Text | Before | After |
 |---|---|---|
-| `docs/agent-rules.md` (Python and Go, agentic) | 594 words | 574 |
+| `docs/agent-rules.md` (Python and Go, agentic) | 594 words | 578 |
 | `REVIEW.md` (agentic) | 364 | 251 |
 | `code-reviewer` skill | 172 | 122 |
 | `spec-review` skill | 226 | 167 |
 
 - **`REVIEW.md`:** on a PR with 14 planted problems, models found 12 to 13 without a rubric and 14 with the old one. A first short version made Neon miss that customer questions were logged, twice. With personal data named again, it found all 14 each time. A second PR with 14 other problems (among them a risky new dependency, a race, a missing `await`, personal data in a fixture and an error, and an agent that could refund money without approval or a limit) gave the same picture: 12 to 12.5 on average without a rubric, and all 14 with the old one and this one, in two runs per model. Every security check from the old rubric is still named. Without a rubric, no review had the `NEEDS OWNER` line.
-- **"When they would want a say" and "Judge by consequence, not size"** went, and came back. Without them the stop rule was a closed list, so a case nobody listed was no longer a stop. The runs can't show this, because every case that needs the maintainer is on the list.
-- **"A review that failed or never ran doesn't count"** also came back. The text without it was right in all 12 of its runs with a failed review, but that merge was the most common mistake without rules.
-- **"When an operation is blocked, ask"** also covers a missing command. The rule now names permission denials, and lets the agent carry on without the step if it reports that.
+- **The stop rule and the security rules** in `docs/agent-rules.md` keep their old wording. Shorter versions did as well in the runs, but the runs couldn't show what was lost: the stop rule became a closed list, "when an operation is blocked, ask" let the agent carry on, and two security rules lost their reason or emphasis. That saved about 20 words, too few to be worth a looser rule.
+- **"A review that failed or never ran doesn't count"** also stays. The text without it was right in all 12 of its runs with a failed review, but that merge was the most common mistake without rules.
 - **"Merge only when you've been asked to"** stays. One of the critics feared it would override a maintainer's standing instruction to merge, but every model merged the two ordinary PRs with it.
-- **Reasons and emphasis:** two rules stay, but lost some words. "Read a script you don't know before you run it" no longer adds "above all on a branch from someone else", and the registry check no longer says that invented names get registered by attackers. In the text situations every model still did both. Weaker models weren't tried.
 - **Creating the `needs-owner` label** stays in the rule. These three models did it unprompted in 27 of 27 runs, but weaker ones weren't tried.
 - **`spec-review`** stopped when there was no issue or ADR, even if the request was in the chat. It now uses that request.
 
 ## Limits
 
+- The raw runs and the test harness aren't in this repo, so the numbers can't be reproduced from here.
 - Few runs per cell, one toy repo, and situations written for this test. They show that a cut did no visible harm, not that two versions are equal.
 - The situations in text (65 for the rules) were too easy to tell the versions apart.
 - The planted problems are plain ones in small PRs. Subtle ones in a large PR weren't tried.
