@@ -45,7 +45,7 @@ Repo-wide hooks: `uvx --exclude-newer "7 days" pre-commit run --all-files` (or `
 
 Merge only when you've been asked to, and only what someone other than the author has reviewed in its current form. A review that failed or never ran doesn't count.[% if 'claude' in ai_reviewers %] The Claude review runs when a PR opens, not on later pushes. `gh workflow run claude-review.yml -f pr=N` runs it again.[% endif +%]
 
-Stop and ask when the maintainer would want a say: a revert wouldn't undo it, or it widens access or spending, changes what merges without them, accepts a risk, or commits the project to a direction. Judge by consequence, not size. Label the PR `needs-owner` and wait for the answer in the session. Agents may share the maintainer's GitHub login, so nothing written there proves approval.
+Stop and ask when the maintainer would want a say: a revert wouldn't undo it, or it widens access or spending, changes what merges without them, accepts a risk, or commits the project to a direction. Judge by consequence, not size. Label the PR `needs-owner`, creating the label if needed, and wait for the answer in the session. Agents may share the maintainer's GitHub login, so nothing written there proves approval.
 
 ## Conventions
 
