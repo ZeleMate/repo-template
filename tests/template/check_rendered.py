@@ -298,6 +298,19 @@ class Rendered(unittest.TestCase):
             self.assertIn(f"### {PROFILES[language]['name']}", rules)
         self.assertEqual("ci-local.yml" in rules, not self.languages)  # else a baseline repo has no checks listed
 
+    def test_agents_and_the_reviewer_stop_for_the_same_decisions(self):
+        """ADR 0016: the rule is in one place, and the review rubric points to it."""
+        rules = (self.repo / "docs/agent-rules.md").read_text()
+        merge = rules.split("## Before you merge\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("Stop and ask when the maintainer would want a say", merge)
+        self.assertIn("`needs-owner`", merge)
+        rerun = "gh workflow run claude-review.yml" in merge
+        self.assertEqual(rerun, (self.workflows / "claude-review.yml").exists())
+        rubric = (self.repo / "REVIEW.md").read_text()
+        first = rubric.split("\n## ", 2)[1]
+        self.assertIn('"Before you merge" in [docs/agent-rules.md]', first)
+        self.assertIn("NEEDS OWNER", first)
+
     def test_guards(self):
         rules = (self.repo / "docs/agent-rules.md").read_text()
         common = rules.split("## Security rules", 1)[1].split("`.claude/settings.json`", 1)[0]

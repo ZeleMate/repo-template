@@ -15,6 +15,10 @@ Someone starting a repo should get working checks. Someone updating one should k
 
 Start with `./scripts/test.sh`. For generated output, run `./scripts/test-template.sh` and inspect a relevant render. The suite also checks that the verifier rejects a broken repo. For upgrade behaviour, run `./scripts/test-compatibility.sh` and check which tags ran. Report skipped tools separately. A local render proves nothing about downstream adoption.
 
+## Before you merge
+
+"Before you merge" in [template/docs/agent-rules.md.jinja](template/docs/agent-rules.md.jinja) applies here too. Judge a template change by what it does in generated repos.
+
 ## Agent skills
 
 ### Issue tracker

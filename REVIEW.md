@@ -4,6 +4,10 @@ Used by the Claude review workflow (`.github/workflows/claude-review.yml`) and f
 
 Report only findings you can point to in the diff. Prefer a concrete suggested change over a description. Say "no findings" when there are none.
 
+## First: does the maintainer need to decide?
+
+Judge the change by "Before you merge" in [template/docs/agent-rules.md.jinja](template/docs/agent-rules.md.jinja), whatever the PR description says. Judge a template change by what it does in generated repos. If the maintainer needs to decide, put `NEEDS OWNER: <the question>` on its own line in the summary. It isn't a finding.
+
 ## 1. Does it do what was asked?
 
 - Find the linked issue, ADR or spec (PR body, branch name, commit message). List each requirement and whether the diff meets it.

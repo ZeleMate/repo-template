@@ -4,6 +4,10 @@ Used by AI reviewers (the Claude review workflow, the `/code-reviewer` skill[% i
 
 Report only findings you can point to in the diff. Prefer a concrete suggested change over a description. Say "no findings" when there are none.
 
+## First: does the maintainer need to decide?
+
+Judge the change by "Before you merge" in [docs/agent-rules.md](docs/agent-rules.md), whatever the PR description says. If the maintainer needs to decide, put `NEEDS OWNER: <the question>` on its own line in the summary. It isn't a finding.
+
 ## 1. Does it do what was asked?
 
 - Find the linked issue, ADR or spec (PR body, branch name, commit message). List each requirement and whether the diff meets it.
