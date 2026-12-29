@@ -1,46 +1,17 @@
 # Review rubric
 
-Used by AI reviewers (the Claude review workflow, the `/code-reviewer` skill[% if 'coderabbit' in ai_reviewers %], CodeRabbit[% endif %]) and by you when self-reviewing. Formatting, lint and types are already enforced by CI; do not comment on them.
-
-Report only findings you can point to in the diff. Prefer a concrete suggested change over a description. Say "no findings" when there are none.
+Report only problems this change causes, each with a file and line, what goes wrong and a concrete fix. CI already covers formatting, lint and types. Say "no findings" when there are none.
 
 ## First: does the maintainer need to decide?
 
 Judge the change by "Before you merge" in [docs/agent-rules.md](docs/agent-rules.md), whatever the PR description says. If the maintainer needs to decide, put `NEEDS OWNER: <the question>` on its own line in the summary. It isn't a finding.
 
-## 1. Does it do what was asked?
+## Then review it
 
-- Find the linked issue, ADR or spec (PR body, branch name, commit message). List each requirement and whether the diff meets it.
-- Flag scope creep, meaning changes nobody asked for.
-
-## 2. Correctness
-
-- Logic errors, off-by-one, wrong conditions, unhandled `None`/`undefined`/`Err`.
-- Error handling: failures surfaced, not swallowed; retries bounded.
-- Concurrency and async: missing `await`, races, shared mutable state.
-- Do the tests cover the behaviour, including failure paths, or only the happy path?
-
-## 3. Security
-
-- Secrets, tokens or personal data in code, logs, errors or test fixtures.
-- Injection: user or model output reaching shell, SQL, HTML, file paths, or `eval`.
-- AuthN/AuthZ checks on every new endpoint or tool.
-- New dependencies: real, maintained, needed, licence-compatible.
-- CI changes: permissions widened, actions not SHA-pinned, untrusted input in `run:`.
-[% if agentic %]
-
-## 4. Agentic risks (OWASP LLM Top 10 2026 / Agentic Top 10)
-
-- New or widened tool permissions (LLM03 Excessive Agency, ASI02 Tool Misuse). Is it in `docs/agent-policy.md`?
-- Model or tool output used without schema validation (LLM10 Improper Output Handling).
-- Untrusted content (web, RAG, files, issues) able to steer the agent (LLM01, ASI01 Goal Hijack).
-- Irreversible actions without human approval (ASI09).
-- Secrets or internal context in prompts (LLM08 Hidden Context Exposure).
-- Missing iteration, token or cost limits (LLM06 Unbounded Consumption).
-[% endif %]
+Check that the change does what its issue, ADR or spec asked and nothing more, that it's correct and secure, that no secrets or personal data end up in code or logs, and that tests cover the failure paths. Actions are pinned to a full SHA.[% if agentic %] Model and tool output is validated against a schema before use, and agents stay inside `docs/agent-policy.md`.[% endif +%]
 
 ## Severity
 
 - **blocker**: wrong behaviour, security issue, data loss.
 - **should-fix**: missing tests for changed behaviour, unclear error handling.
-- **nit**: only if it changes readability materially. Keep nits to a minimum.
+- **nit**: optional, and only if it makes the code much harder to read.

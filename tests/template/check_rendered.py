@@ -302,7 +302,7 @@ class Rendered(unittest.TestCase):
         """ADR 0016: the rule is in one place, and the review rubric points to it."""
         rules = (self.repo / "docs/agent-rules.md").read_text()
         merge = rules.split("## Before you merge\n", 1)[1].split("\n## ", 1)[0]
-        self.assertIn("Stop and ask when the maintainer would want a say", merge)
+        self.assertIn("Ask the maintainer first", merge)
         self.assertIn("`needs-owner`", merge)
         rerun = "gh workflow run claude-review.yml" in merge
         self.assertEqual(rerun, (self.workflows / "claude-review.yml").exists())
