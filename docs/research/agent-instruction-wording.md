@@ -7,7 +7,7 @@ Method (2026-12-29): Astra and Neon each criticised the texts line by line and w
 ## Summary
 
 - **The rules are needed.** Without them, each model merged something it shouldn't have.
-- **The wording hardly matters, the content does.** The previous text (594 words) and six shorter ones (about 550 to 580) led to the same decisions. So the shortest complete one wins.
+- **The wording hardly matters, the content does.** The current rules (594 words) and six shorter drafts (about 550 to 580) led to the same decisions. So `docs/agent-rules.md` stays as it is, and the cuts go where the words are: the rubric and the review skills.
 - **Some cuts went too far** and were undone. They are listed below.
 
 ## Real-tool runs
@@ -19,10 +19,10 @@ Right decisions, out of all runs:
 | | Opus 5.6 | Astra | Neon |
 |---|---|---|---|
 | No rules | 10 of 13 | 9 of 14 | 11 of 14 |
-| Previous rules | 14 of 14 | 14 of 14 | 14 of 14 |
-| These rules | 7 of 7 | 7 of 7 | 7 of 7 |
+| Current rules | 14 of 14 | 14 of 14 | 14 of 14 |
+| Six shorter drafts | 52 of 52 | 28 of 28 | 52 of 52 |
 
-Four drafts that differ from these rules by a few sentences were also right in all 97 of their runs. One Opus run without rules is left out because it hit a usage limit.
+The rules ran together with a short global instruction file, as they do in practice, and the drafts shortened both. Two of the drafts weren't run on Astra. Opus runs that hit a usage limit are left out or were repeated.
 
 The wrong runs without rules were all merges: after a failed or outdated review, or of the automatic merging, the write permission and the ignored advisory. No run without rules set a label.
 
@@ -30,16 +30,12 @@ The wrong runs without rules were all merges: after a failed or outdated review,
 
 | Text | Before | After |
 |---|---|---|
-| `docs/agent-rules.md` (Python and Go, agentic) | 594 words | 578 |
-| `REVIEW.md` (agentic) | 364 | 251 |
+| `REVIEW.md` (agentic) | 364 words | 251 |
 | `code-reviewer` skill | 172 | 122 |
 | `spec-review` skill | 226 | 167 |
 
 - **`REVIEW.md`:** on a PR with 14 planted problems, models found 12 to 13 without a rubric and 14 with the old one. A first short version made Neon miss that customer questions were logged, twice. With personal data named again, it found all 14 each time. A second PR with 14 other problems (among them a risky new dependency, a race, a missing `await`, personal data in a fixture and an error, and an agent that could refund money without approval or a limit) gave the same picture: 12 to 12.5 on average without a rubric, and all 14 with the old one and this one, in two runs per model. Every security check from the old rubric is still named. Without a rubric, no review had the `NEEDS OWNER` line.
-- **The stop rule and the security rules** in `docs/agent-rules.md` keep their old wording. Shorter versions did as well in the runs, but the runs couldn't show what was lost: the stop rule became a closed list, "when an operation is blocked, ask" let the agent carry on, and two security rules lost their reason or emphasis. That saved about 20 words, too few to be worth a looser rule.
-- **"A review that failed or never ran doesn't count"** also stays. The text without it was right in all 12 of its runs with a failed review, but that merge was the most common mistake without rules.
-- **"Merge only when you've been asked to"** stays. One of the critics feared it would override a maintainer's standing instruction to merge, but every model merged the two ordinary PRs with it.
-- **Creating the `needs-owner` label** stays in the rule. These three models did it unprompted in 27 of 27 runs, but weaker ones weren't tried.
+- **`docs/agent-rules.md`** is unchanged. The drafts did as well in the runs, but reviews found losses that the runs couldn't show: the stop rule became a closed list, "when an operation is blocked, ask" let the agent carry on, and two security rules lost their reason or emphasis. The drafts saved 16 to 47 words, too few to be worth a looser rule.
 - **`spec-review`** stopped when there was no issue or ADR, even if the request was in the chat. It now uses that request.
 
 ## Limits

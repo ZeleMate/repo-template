@@ -15,7 +15,7 @@ Check that the change does what its issue, ADR or spec asked and nothing more, t
 - **Generated repos:** a change in `template/`, `includes/` or `copier.yml` has to hold for every answer it applies to, and `copier update` has to land it cleanly in a repo that already exists.
 - **Parts that move together:** CONTRIBUTING.md, "Things that must move together", has the list.
 - **Scripts:** behave the same on macOS and Linux. A check that can't run must not look like a pass.
-- **Public repo:** no secrets, personal data or details of private repos. Actions are pinned to a full SHA, and no guard, hook, ruleset or settings requirement gets weaker.
+- **Public repo:** no secrets, personal data or details of private repos. Workflows don't widen permissions or use untrusted input in `run:`, and actions are pinned to a full SHA. No guard, hook, ruleset or settings requirement gets weaker.
 - **Docs and skills:** terms match `CONTEXT.md`, nothing contradicts an ADR in `docs/adr/`, and named commands and paths work.
 
 ## Severity
