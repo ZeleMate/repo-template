@@ -10,9 +10,9 @@ Judge the change by "Before you merge" in [docs/agent-rules.md](docs/agent-rules
 
 Check that the change does what its issue, ADR or spec asked and nothing more, that it's correct, and that tests cover the failure paths. Look hardest at:
 
-- secrets or personal data in code, logs or prompts
+- secrets or personal data in code, logs, errors, prompts or test fixtures
 - user or model output that reaches a shell, SQL, HTML, a file path or `eval`
-- missing authentication or authorization
+- endpoints or tools without authentication or authorization
 - new dependencies that aren't real, maintained, needed or licence-compatible
 - swallowed failures, unbounded retries and races
 - CI with wider permissions, untrusted input in `run:`, or actions without a full SHA

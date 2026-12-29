@@ -64,7 +64,7 @@ Ask the maintainer first when they would want a say: a revert wouldn't undo the 
 - Don't weaken CI to get to green, and don't use `pull_request_target`. Pin every action to a full commit SHA with a version comment.
 - Change `.copier-answers.yml` only through Copier.
 - Read a script you don't know before you run it.
-- Never get around a permission denial through another tool. Carry on without that step, or ask if you need it.
+- Never get around a permission denial through another tool. Carry on without that step and report that you skipped it, or ask if you need it.
 [% if agentic %]
 - LLM output is untrusted input. Validate it against a schema before it reaches a shell, SQL, HTML or a tool call.
 [% endif %]

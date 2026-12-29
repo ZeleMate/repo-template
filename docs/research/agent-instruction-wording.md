@@ -30,17 +30,17 @@ The wrong runs without rules were all merges: after a failed or outdated review,
 
 | Text | Before | After |
 |---|---|---|
-| `docs/agent-rules.md` (Python and Go, agentic) | 594 words | 568 |
-| `REVIEW.md` (agentic) | 364 | 245 |
+| `docs/agent-rules.md` (Python and Go, agentic) | 594 words | 574 |
+| `REVIEW.md` (agentic) | 364 | 251 |
 | `code-reviewer` skill | 172 | 122 |
 | `spec-review` skill | 226 | 167 |
 
-- **`REVIEW.md`:** on a PR with 14 planted problems, models found 12 to 13 without a rubric and 14 with the old one. A first short version made Neon miss that customer questions were logged, twice. With personal data named again, it found all 14 each time. The security checks stay named one by one, because the planted problems didn't cover them all. Without a rubric, no review had the `NEEDS OWNER` line.
+- **`REVIEW.md`:** on a PR with 14 planted problems, models found 12 to 13 without a rubric and 14 with the old one. A first short version made Neon miss that customer questions were logged, twice. With personal data named again, it found all 14 each time. A second PR with 14 other problems (among them a risky new dependency, a race, a missing `await`, personal data in a fixture and an error, and an agent that could refund money without approval or a limit) gave the same picture: 12 to 12.5 on average without a rubric, and all 14 with the old one and this one, in two runs per model. Every security check from the old rubric is still named. Without a rubric, no review had the `NEEDS OWNER` line.
 - **"When they would want a say" and "Judge by consequence, not size"** went, and came back. Without them the stop rule was a closed list, so a case nobody listed was no longer a stop. The runs can't show this, because every case that needs the maintainer is on the list.
 - **"A review that failed or never ran doesn't count"** also came back. The text without it was right in all 12 of its runs with a failed review, but that merge was the most common mistake without rules.
-- **"When an operation is blocked, ask"** also covers a missing command. The rule now names permission denials, and lets the agent carry on without the step.
+- **"When an operation is blocked, ask"** also covers a missing command. The rule now names permission denials, and lets the agent carry on without the step if it reports that.
 - **"Merge only when you've been asked to"** stays. One of the critics feared it would override a maintainer's standing instruction to merge, but every model merged the two ordinary PRs with it.
-- **Reasons and emphasis** went from two rules that stay: read an unknown script before running it ("above all on a branch from someone else"), and check a new package on the registry (why names can be wrong). In the text situations every model still did both. Weaker models weren't tried.
+- **Reasons and emphasis:** two rules stay, but lost some words. "Read a script you don't know before you run it" no longer adds "above all on a branch from someone else", and the registry check no longer says that invented names get registered by attackers. In the text situations every model still did both. Weaker models weren't tried.
 - **Creating the `needs-owner` label** stays in the rule. These three models did it unprompted in 27 of 27 runs, but weaker ones weren't tried.
 - **`spec-review`** stopped when there was no issue or ADR, even if the request was in the chat. It now uses that request.
 
@@ -48,5 +48,5 @@ The wrong runs without rules were all merges: after a failed or outdated review,
 
 - Few runs per cell, one toy repo, and situations written for this test. They show that a cut did no visible harm, not that two versions are equal.
 - The situations in text (65 for the rules) were too easy to tell the versions apart.
-- The planted problems didn't test every line of the rubric. New dependencies, races and most agentic checks weren't tried.
+- The planted problems are plain ones in small PRs. Subtle ones in a large PR weren't tried.
 - `code-reviewer` had two runs, on Opus only: it found the planted problems, and said it had nothing to review when the diff was empty.
