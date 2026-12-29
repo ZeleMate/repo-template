@@ -2,7 +2,7 @@
 
 Used by the Claude review workflow (`.github/workflows/claude-review.yml`) and for self-review. Generated repos get their own rubric from `template/REVIEW.md.jinja`. Shell, workflow and template rendering checks already run in CI; don't comment on what they enforce.
 
-Report only problems this change causes, each with a file and line, what goes wrong and a concrete fix. Say "no findings" when there are none.
+Report only problems this change causes, each with a severity, a file and line, what goes wrong and a concrete fix. Say "no findings" when there are none.
 
 ## First: does the maintainer need to decide?
 

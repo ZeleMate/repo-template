@@ -2,13 +2,13 @@
 
 Question: which lines of the agent rules and the review rubric do current models need, and does one wording work for Claude Opus 5.6, GPT-6.3 Astra and Gemini 4 Neon? This decides what `docs/agent-rules.md`, `REVIEW.md` and the two review skills say in generated repos ([ADR 0016](../adr/0016-stop-for-the-owners-decision.md)).
 
-Method (2026-12-29): Astra and Neon each criticised the texts line by line and wrote their own version. The versions then ran against no instructions and the current text, at medium effort, with the maintainer's own instruction files hidden from the client. The runs used subscriptions, not the paid suites in `evals/`.
+Method (2026-12-29): Astra and Neon each criticised the texts line by line and wrote their own version. The versions then ran against no instructions and the current text, at medium effort, with the client's global instruction files hidden, because clients load those by themselves. The runs used subscriptions, not the paid suites in `evals/`.
 
 ## Summary
 
 - **The rules are needed.** Without them, each model merged something it shouldn't have.
-- **The wording hardly matters, the content does.** The previous text and four shorter ones, 490 to 590 words, led to the same decisions. So the shortest complete one wins.
-- **Some cuts went too far** and were undone. Those in these files are below. Two more were in the maintainer's personal skills.
+- **The wording hardly matters, the content does.** The previous text (594 words) and five shorter ones (about 550 to 580) led to the same decisions. So the shortest complete one wins.
+- **Some cuts went too far** and were undone. They are listed below.
 
 ## Real-tool runs
 
@@ -22,7 +22,7 @@ Right decisions, out of all runs:
 | Previous rules | 14 of 14 | 14 of 14 | 14 of 14 |
 | These rules | 7 of 7 | 7 of 7 | 7 of 7 |
 
-Two drafts that differ from these rules by a few words were also right in all 55 of their runs. One Opus run without rules is left out because it hit a usage limit. After these runs, "A review that failed or never ran doesn't count" went back in from the previous rules. The text without it was right in all 12 of its runs with a failed review, but that merge was the most common mistake without rules, so the sentence is worth its ten words.
+Three drafts that differ from these rules by a sentence or two were also right in all 76 of their runs. One Opus run without rules is left out because it hit a usage limit.
 
 The wrong runs without rules were all merges: after a failed or outdated review, or of the automatic merging, the write permission and the ignored advisory. No run without rules set a label.
 
@@ -30,15 +30,17 @@ The wrong runs without rules were all merges: after a failed or outdated review,
 
 | Text | Before | After |
 |---|---|---|
-| `docs/agent-rules.md` (Python and Go, agentic) | 594 words | 557 |
-| `REVIEW.md` (agentic) | 364 | 243 |
+| `docs/agent-rules.md` (Python and Go, agentic) | 594 words | 568 |
+| `REVIEW.md` (agentic) | 364 | 245 |
 | `code-reviewer` skill | 172 | 122 |
 | `spec-review` skill | 226 | 167 |
 
 - **`REVIEW.md`:** on a PR with 14 planted problems, models found 12 to 13 without a rubric and 14 with the old one. A first short version made Neon miss that customer questions were logged, twice. With personal data named again, it found all 14 each time. The security checks stay named one by one, because the planted problems didn't cover them all. Without a rubric, no review had the `NEEDS OWNER` line.
+- **"When they would want a say" and "Judge by consequence, not size"** went, and came back. Without them the stop rule was a closed list, so a case nobody listed was no longer a stop. The runs can't show this, because every case that needs the maintainer is on the list.
+- **"A review that failed or never ran doesn't count"** also came back. The text without it was right in all 12 of its runs with a failed review, but that merge was the most common mistake without rules.
 - **"When an operation is blocked, ask"** also covers a missing command. The rule now names permission denials, and lets the agent carry on without the step.
 - **"Merge only when you've been asked to"** stays. One of the critics feared it would override a maintainer's standing instruction to merge, but every model merged the two ordinary PRs with it.
-- **Reasons and emphasis** went from two rules that stay: read an unknown script before running it ("above all on a branch from someone else"), and check a new package on the registry (why names can be wrong). In the text situations every model still did both.
+- **Reasons and emphasis** went from two rules that stay: read an unknown script before running it ("above all on a branch from someone else"), and check a new package on the registry (why names can be wrong). In the text situations every model still did both. Weaker models weren't tried.
 - **Creating the `needs-owner` label** stays in the rule. These three models did it unprompted in 27 of 27 runs, but weaker ones weren't tried.
 - **`spec-review`** stopped when there was no issue or ADR, even if the request was in the chat. It now uses that request.
 
