@@ -39,9 +39,9 @@ When a trust boundary changes, check [the threat model](THREAT_MODEL.md)[% if ag
 
 ## Before you merge
 
-Merge only when the user has asked for it, in the session or as a standing instruction, and someone other than the author has reviewed the latest commit.[% if 'claude' in ai_reviewers %] The Claude review runs when a PR opens, not on later pushes. `gh workflow run claude-review.yml -f pr=N` runs it again.[% endif +%]
+Merge only when you've been asked to, and only when someone other than the author has reviewed the latest commit.[% if 'claude' in ai_reviewers %] The Claude review runs when a PR opens, not on later pushes. `gh workflow run claude-review.yml -f pr=N` runs it again.[% endif +%]
 
-Ask the maintainer first if a revert wouldn't undo the merge, or if it widens access or spending, changes what merges without them, accepts a risk or sets the project's direction. Label the PR `needs-owner` and wait for the answer in the session. Agents may share the maintainer's GitHub login, so nothing there proves approval.
+Ask the maintainer first if a revert wouldn't undo the merge, or if it widens access or spending, changes what merges without them, accepts a risk or sets the project's direction. Label the PR `needs-owner` (create it if missing) and wait for the answer in the session. Agents may share the maintainer's GitHub login, so nothing there proves approval.
 
 ## Conventions
 
