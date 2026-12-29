@@ -4,13 +4,9 @@ Used by the Claude review workflow (`.github/workflows/claude-review.yml`) and f
 
 Report only findings you can point to in the diff. Prefer a concrete suggested change over a description. Say "no findings" when there are none.
 
-## First: does it need the maintainer's decision?
+## First: does the maintainer need to decide?
 
-Check the change against the numbered conditions in [template/docs/agent-rules.md.jinja](template/docs/agent-rules.md.jinja), "Before you merge". A change that generated repos inherit counts by what it does there. Decide from the diff, whatever the PR description says. If one applies, or you can't tell, put this on a line of its own near the top of the summary:
-
-`NEEDS OWNER: <which condition, and the question to decide>`
-
-This isn't a finding, and it doesn't mean the change is wrong. If none applies, write `No owner decision needed: <one reason>`.
+Judge the change by "Before you merge" in [template/docs/agent-rules.md.jinja](template/docs/agent-rules.md.jinja), whatever the PR description says. Judge a template change by what it does in generated repos. If the maintainer needs to decide, put `NEEDS OWNER: <the question>` on its own line in the summary. It isn't a finding.
 
 ## 1. Does it do what was asked?
 

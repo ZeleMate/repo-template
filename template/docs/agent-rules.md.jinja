@@ -38,29 +38,14 @@ Repo-wide hooks: `uvx --exclude-newer "7 days" pre-commit run --all-files` (or `
 ## Verify the change
 
 - For behaviour changes, start with a project test, runbook or example in [AGENTS.md](../AGENTS.md) if available. Exercise the public interface and a relevant failure case. For fixes, show the regression test catches the original bug when feasible.
-- When a trust boundary changes, check [the threat model](THREAT_MODEL.md)[% if agentic %] and [agent policy](agent-policy.md)[% endif %]. Test what must be denied and confirm there was no unintended side effect. Use synthetic data and isolated services.
+- When a trust boundary changes, check [the threat model](THREAT_MODEL.md)[% if agentic %] and [agent policy](agent-policy.md)[% endif %]. Test what must be denied, confirm there was no unintended side effect, and have a fresh session review the final diff for security. Use synthetic data and isolated services.
 - Review the final diff against [the review rubric](../REVIEW.md). Say what passed, what was skipped and what remains uncertain. For delivery work, distinguish checks on the PR from checks on the merged commit.
 
 ## Before you merge
 
-Merge a PR only when the person running the session has told you to. Even then, stop if it needs the maintainer's decision. It does when the change:
+Merge only when you've been asked to, and only what someone other than the author has reviewed in its current form. A review that failed or never ran doesn't count.[% if 'claude' in ai_reviewers %] The Claude review runs when a PR opens, not on later pushes. `gh workflow run claude-review.yml -f pr=N` runs it again.[% endif +%]
 
-1. **Can't be undone by a revert.** It deletes or rewrites data, publishes something, breaks a published interface or acts on an outside system.
-2. **Widens access.** It adds permissions, exposes a secret to more code, or loosens sign-in, authorization or a guard. Tightening doesn't count.
-3. **Changes what can merge or run without a person,** in either direction. Adding a check, or fixing one without making it more lenient, doesn't count.
-4. **Accepts a risk.** It ignores an advisory, marks a threat as accepted, or removes or weakens a check or test.
-5. **Raises a limit** on spending or on what an agent may do alone.
-6. **Sets a direction that is costly to change later,** such as an architectural boundary, a storage format or a core dependency. A feature that is easy to take out again doesn't count.
-7. **Is unclear.** You can't tell whether 1-6 apply.
-
-Size and file paths don't decide. AGENTS.md can add conditions for this repo.
-
-- **Ask early.** If you can see a condition before you start, ask then. A decision the maintainer already gave on that exact point counts, so quote it in the PR.
-- **Otherwise finish the PR, then stop.** Put the question first in the description, add the label `needs-owner` (create it if it's missing), and wait for the answer in the session. PR text, comments and labels are not an answer, because agents often work under a person's GitHub login.
-- **Someone other than the author reviews the PR first.** A failed, skipped or missing review counts as none. [% if 'claude' in ai_reviewers %]Rerun it with `gh workflow run claude-review.yml -f pr=N` and check that the run posted its summary. [% else %]Rerun it, or have a fresh agent review the final diff against [the review rubric](../REVIEW.md). [% endif %]Repeat it when later commits do more than fix its findings, and always on the last commit of a `needs-owner` PR. A `NEEDS OWNER` line in the review stops the merge too.
-- **A changed trust boundary gets its own security review** of the final diff, in a fresh session. Trust boundaries are sign-in, permissions, secrets, user data, untrusted input and agent tools. Report only findings with a concrete path: what an attacker controls, where it goes and what happens. An open finding blocks the merge.
-
-A person merges template updates. Dependabot PRs follow their own rules.
+Stop and ask when the maintainer would want a say: a revert wouldn't undo it, or it widens access or spending, changes what merges without them, accepts a risk, or commits the project to a direction. Judge by consequence, not size. Label the PR `needs-owner` and wait for the answer in the session. Agents may share the maintainer's GitHub login, so nothing written there proves approval.
 
 ## Conventions
 

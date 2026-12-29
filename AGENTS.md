@@ -17,7 +17,7 @@ Start with `./scripts/test.sh`. For generated output, run `./scripts/test-templa
 
 ## Before you merge
 
-The rules in [template/docs/agent-rules.md.jinja](template/docs/agent-rules.md.jinja), "Before you merge", hold here too. Judge a change to `template/`, `includes/` or `copier.yml` by what it does in the generated repos. Stop for the maintainer's decision when a condition applies. [ADR 0016](docs/adr/0016-stop-for-the-owners-decision.md) says why.
+"Before you merge" in [template/docs/agent-rules.md.jinja](template/docs/agent-rules.md.jinja) applies here too. Judge a template change by what it does in generated repos.
 
 ## Agent skills
 

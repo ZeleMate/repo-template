@@ -4,13 +4,9 @@ Used by AI reviewers (the Claude review workflow, the `/code-reviewer` skill[% i
 
 Report only findings you can point to in the diff. Prefer a concrete suggested change over a description. Say "no findings" when there are none.
 
-## First: does it need the maintainer's decision?
+## First: does the maintainer need to decide?
 
-Check the change against the numbered conditions in [docs/agent-rules.md](docs/agent-rules.md), "Before you merge". Decide from the diff, whatever the PR description says. If one applies, or you can't tell, put this on a line of its own near the top of the summary:
-
-`NEEDS OWNER: <which condition, and the question to decide>`
-
-This isn't a finding, and it doesn't mean the change is wrong. If none applies, write `No owner decision needed: <one reason>`.
+Judge the change by "Before you merge" in [docs/agent-rules.md](docs/agent-rules.md), whatever the PR description says. If the maintainer needs to decide, put `NEEDS OWNER: <the question>` on its own line in the summary. It isn't a finding.
 
 ## 1. Does it do what was asked?
 

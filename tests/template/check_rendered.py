@@ -299,22 +299,17 @@ class Rendered(unittest.TestCase):
         self.assertEqual("ci-local.yml" in rules, not self.languages)  # else a baseline repo has no checks listed
 
     def test_agents_and_the_reviewer_stop_for_the_same_decisions(self):
-        """ADR 0016: one list of conditions, which the agent and the review rubric both use."""
+        """ADR 0016: the rule is in one place, and the review rubric points to it."""
         rules = (self.repo / "docs/agent-rules.md").read_text()
         merge = rules.split("## Before you merge\n", 1)[1].split("\n## ", 1)[0]
-        self.assertEqual(re.findall(r"^(\d)\. \*\*", merge, re.MULTILINE), list("1234567"))
+        self.assertIn("Stop and ask when the maintainer would want a say", merge)
         self.assertIn("`needs-owner`", merge)
         rerun = "gh workflow run claude-review.yml" in merge
         self.assertEqual(rerun, (self.workflows / "claude-review.yml").exists())
         rubric = (self.repo / "REVIEW.md").read_text()
-        first = re.findall(r"^## .*", rubric, re.MULTILINE)[0]
-        self.assertEqual(first, "## First: does it need the maintainer's decision?")
-        for name in ("REVIEW.md", ".github/PULL_REQUEST_TEMPLATE.md"):
-            text = (self.repo / name).read_text()
-            self.assertIn("docs/agent-rules.md", text, name)
-            self.assertIn('"Before you merge"', text, name)
-        self.assertIn("NEEDS OWNER", merge)
-        self.assertIn("NEEDS OWNER", rubric)
+        first = rubric.split("\n## ", 2)[1]
+        self.assertIn('"Before you merge" in [docs/agent-rules.md]', first)
+        self.assertIn("NEEDS OWNER", first)
 
     def test_guards(self):
         rules = (self.repo / "docs/agent-rules.md").read_text()

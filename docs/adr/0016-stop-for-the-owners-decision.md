@@ -4,19 +4,18 @@ status: accepted
 
 # Stop for the owner's decision, not for a risk score
 
-Agents open most PRs in generated repos, and often merge them. `docs/agent-rules.md` now lists seven conditions under which an agent stops and asks the maintainer. The Claude review checks the same list first, through `REVIEW.md`, and either one can stop the merge. Everything else merges as before. The rule adds stops and gives agents no new right to merge.
+Agents open most PRs in generated repos, and often merge them. `docs/agent-rules.md` now tells them to stop when the maintainer would want a say, and names what that means in one sentence. The Claude review judges the change by the same sentence, and either one can stop the merge. The rule adds stops and gives agents no new right to merge.
 
-The conditions describe what a change does: whether a revert undoes it, whether it widens access, whether it accepts a risk. Size and file paths don't decide.
+It is short on purpose. Anthropic and OpenAI both advise giving current models the goal and the reason instead of rules and examples, which narrow their judgment ([Anthropic](https://claude.dev/blog/the-new-rules-of-context-engineering-for-claude-5-generation-models/), [OpenAI](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra)). A first version had seven numbered conditions with examples. On 45 merged PRs, Claude Opus 5.6 and Sonnet 5.6 caught every accepted advisory with either version, and the short one stopped fewer PRs that needed no decision.
 
 ## Considered options
 
-- **Risk tiers from paths, size and folders.** Rejected: in a test on 82 merged PRs from four of the maintainer's repos, such tiers put 82% in the two heaviest levels. They also let a PR through that accepted a security risk, because it only changed Markdown.
-- **A third, middle level.** Rejected: most PRs would end up there.
+- **Risk tiers from paths, size and folders.** Rejected: on 82 merged PRs, such tiers put 82% in the two heaviest levels, and let through a PR that accepted a security risk, because it only changed Markdown.
 - **A policy file and a CI job that enforces it.** Rejected: it adds upkeep to every repo, and private repos on GitHub's free plan can't require it.
 - **One required approval.** Rejected for now: an agent that uses the maintainer's login can't be told apart from them, and an approval on everything blocks the PRs an agent should merge.
 
 ## Consequences
 
-- **This is a rule that agents follow, not a lock.** It helps when an agent forgets or misjudges. It doesn't stop one that ignores it. A lock needs a separate GitHub account for agents.
-- **How often it stops is an estimate.** On 40 other merged PRs, the conditions stopped 16. Some of those decisions had probably been made before the work started, and those don't need a second answer.
+- **This is a rule that agents follow, not a lock.** A lock needs a separate GitHub account for agents.
+- **The edge is a judgment.** A change that tightens automatic merging went through in most runs, for example. If a case is missed twice, name it in the sentence, or turn it into a check.
 - **A repo with its own review workflow or rubric** gets the rule for agents, but not the reviewer's check, until it adds the question itself.
