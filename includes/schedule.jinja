@@ -3,7 +3,9 @@
   account don't all fire at the same minute and queue against the runner concurrency limit.
 
   Minutes stay in 3..57 (off the busy top of the hour) and hours in 2..7 UTC (after Dependabot's
-  Monday / 1st-of-month updates). 330 = 55 minutes * 6 hours.
+  Monday / 1st-of-month updates). 330 = 55 minutes * 6 hours. The template-update slot shifts by
+  137; even if its minute coincides with CI's, the two run on different weekdays (Monday vs
+  Tuesday or the 3rd of the month).
 #]
 [% set _alpha = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_.' %]
 [% set _ns = namespace(h=0) %]

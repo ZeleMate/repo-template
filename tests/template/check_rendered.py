@@ -166,6 +166,15 @@ class Rendered(unittest.TestCase):
             h = (h * 31 + alpha.find(ch) + 1) % 330
         return h
 
+    def test_schedule_hash_staggers_distinct_repos(self):
+        # Fixed golden vectors independent of Jinja rendering, plus collision check across distinct names.
+        self.assertEqual(self._expected_schedule_slot("demo-app"), 293)
+        self.assertEqual(self._expected_schedule_slot("forge-lab"), 209)
+        self.assertNotEqual(
+            self._expected_schedule_slot("demo-app"),
+            self._expected_schedule_slot("forge-lab"),
+        )
+
     def test_main_is_checked_on_a_schedule(self):
         """An automerged update starts no push workflow, so only the schedule tests it on main."""
         workflow = yaml.safe_load((self.workflows / "ci.yml").read_text())
