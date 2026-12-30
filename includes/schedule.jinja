@@ -1,0 +1,15 @@
+[#
+  Deterministic per-repo cron schedules derived from `repo_name`, so many generated repos on one
+  account don't all fire at the same minute and queue against the runner concurrency limit.
+
+  Minutes stay in 3..57 (off the busy top of the hour) and hours in 2..7 UTC (after Dependabot's
+  Monday / 1st-of-month updates). 330 = 55 minutes * 6 hours.
+#]
+[% set _alpha = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_.' %]
+[% set _ns = namespace(h=0) %]
+[% for _ch in repo_name %]
+  [% set _ns.h = (_ns.h * 31 + _alpha.find(_ch) + 1) % 330 %]
+[% endfor %]
+[% set ci_cron = (3 + (_ns.h % 55)) ~ ' ' ~ (2 + (_ns.h // 55)) ~ (' 3 * *' if quiet else ' * * 2') %]
+[% set _upd = (_ns.h + 137) % 330 %]
+[% set template_update_cron = (3 + (_upd % 55)) ~ ' ' ~ (2 + (_upd // 55)) ~ ' * * 1' %]
