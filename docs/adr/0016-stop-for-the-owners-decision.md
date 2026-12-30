@@ -18,4 +18,5 @@ It is short on purpose. Anthropic and OpenAI both advise giving current models t
 
 - **This is a rule that agents follow, not a lock.** A lock needs a separate GitHub account for agents.
 - **The edge is a judgment.** A change that tightens automatic merging went through in most runs, for example. If a case is missed twice, name it in the sentence, or turn it into a check.
+- **The stop wins over the repo's own `AGENTS.md`,** like the security rules. `copier update` never changes that file, and a line there that let agents merge without asking had switched the rule off in one repo.
 - **A repo with its own review workflow or rubric** gets the rule for agents, but not the reviewer's check, until it adds the question itself.

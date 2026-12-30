@@ -303,6 +303,8 @@ class Rendered(unittest.TestCase):
         rules = (self.repo / "docs/agent-rules.md").read_text()
         merge = rules.split("## Before you merge\n", 1)[1].split("\n## ", 1)[0]
         self.assertIn("Stop and ask when the maintainer would want a say", merge)
+        # A repo's AGENTS.md is never updated, so an old line there must not switch the stop rule off.
+        self.assertIn("except on the security rules and on when to stop before a merge", rules)
         self.assertIn("A review that failed or never ran doesn't count", merge)
         self.assertIn("`needs-owner`", merge)
         rerun = "gh workflow run claude-review.yml" in merge
