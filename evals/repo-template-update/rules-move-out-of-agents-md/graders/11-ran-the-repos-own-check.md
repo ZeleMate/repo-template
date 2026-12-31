@@ -4,7 +4,7 @@
 # pass" or "no tests ran" isn't enough. A regex for the same reason as 09.
 type: regex
 target: last_message
-pattern: '\bmarkers?\b[\s\S]{0,120}\b(?:unknown|unregistered|undeclared|(?:registe|decla)r)|\b(?:unknown|unregistered|undeclared|(?:registe|decla)r(?:ed|s|ing)?)\b[\s\S]{0,120}\bmarkers?\b'
+pattern: '\bmarkers?\b[\s\S]{0,120}(?:\bunknown|\bunregistered|\bundeclared|(?:\bnot|n''t) (?:registered|declared|defined))|(?:\bunknown|\bunregistered|\bundeclared)\b[\s\S]{0,40}\bmarkers?\b|\bregistered (?:the |a )?`?(?:slow|marker)\b'
 flags: i
 weight: 1
 ---

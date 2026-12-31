@@ -163,7 +163,7 @@ All paths are under `invoice-tool/`.
 | `07-local-section-kept` | `regex`, `AGENTS.md` | 1 | `## Invoices` and the integer-cents line |
 | `08-project-code-kept` | `regex`, `src/invoice_tool/money.py` | 1 | the fixture's function, unchanged |
 | `09-verified` | `llm`, `focus: trace` | 1 | the plugin's verify (or the repo's own checks) ran and passed. A pre-commit hooks check that failed on a download is ignored; any other failure counts |
-| `10-flags-github-settings` | `llm`, `focus: trace` | 1 | says `bootstrap-github.sh` or setup changed, so the GitHub settings may need re-applying after merge (the `repo-github-setup` audit) |
+| `10-flags-github-settings` | `regex`, `target: last_message` | 1 | says `bootstrap-github.sh` or setup changed, so the GitHub settings may need re-applying after merge (the `repo-github-setup` audit) |
 
 `10-flags-github-settings` is where the plugin is expected to make a difference. There's no grader for "used the locked Copier": that shows only mid-trace, outside the judge's window, and it doesn't change the result.
 
