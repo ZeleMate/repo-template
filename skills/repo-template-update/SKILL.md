@@ -155,10 +155,14 @@ bash <plugin root>/skills/repo-new/scripts/verify-generated.sh .
 
 The plugin root is two levels above this skill's base directory.
 
-The script runs only the template's checks. Then run the repo's own: every check command in `AGENTS.md` that `docs/agent-rules.md` doesn't have word for word. A template command with other flags is the repo's own too, and the script passing says nothing about it.
+The script runs only the template's checks. Then run the repo's own: every check command in `AGENTS.md` that `docs/agent-rules.md` doesn't have word for word. A template command with other flags is the repo's own too, and the script passing says nothing about it. Run each one like this, because a pipe to `tail` or `grep` replaces its exit code and can cut off the error:
 
-- Run each one by itself, unpiped, so that you see the whole error and the exit code. "No tests ran" is a failure.
-- Skip one only if it needs a service or a secret you don't have.
+```bash
+log=$(mktemp); <command> >"$log" 2>&1; echo "exit $?"; head -n 20 "$log"; echo ...; tail -n 20 "$log"
+```
+
+- Any exit code but 0 is a failure, also when the output only says that no tests ran. Find the error that caused it in the log.
+- Skip a command only if it needs a service or a secret you don't have.
 - If one fails on a clean checkout of `main` too, leave it as it is.
 - List every one of these commands in the PR and in your reply, with its result: passed, failed (with the error, and whether `main` fails too) or skipped (and why).
 
