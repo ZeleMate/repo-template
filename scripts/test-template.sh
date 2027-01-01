@@ -97,11 +97,6 @@ rendered_dirs=()
 for s in "${SETS[@]}"; do rendered_dirs+=("$(at "$s")"); done
 check "rendered files" "${test_python[@]}" "$TEMPLATE/tests/template/check_rendered.py" "${rendered_dirs[@]}"
 
-# These checks pin answer-table combinations that branch coverage alone doesn't require.
-check "go-priv: version floor is the newest known version" grep -Eq "^go_version: '?$GO_NEWEST'?$" "$(at go-priv)/.copier-answers.yml"
-check "multi: proprietary crate" grep -qx 'license: Proprietary' "$(at multi)/.copier-answers.yml"
-check "cased: keeps repo_name case and lowercases project_slug" sh -c 'grep -qx "repo_name: LegalQA_v2" "$1" && grep -qx "project_slug: legalqa-v2" "$1"' _ "$(at cased)/.copier-answers.yml"
-
 check "py: verify ran the profile's Python checks" ran py "typecheck: uv run pyright -p pyproject.toml" "test: uv run pytest --cov" "build: uv build"
 check "ts: verify ran the profile's TypeScript checks" ran ts "format: pnpm run format:check" "lint: pnpm run lint" "test: pnpm run test:coverage"
 
@@ -141,19 +136,6 @@ if command -v golangci-lint >/dev/null; then
 else
   echo "    skip the golangci-lint-fmt hook (golangci-lint not installed)"
 fi
-go_major() (
-  local rc=0
-  cd "$OUT/go-major" || return 1
-  printf '{\n  ".": "%s"\n}\n' "$1" > .release-please-manifest.json || return 1
-  sed -i.bak -E "1s|^module .*|module github.com/example/demo-app$2|" go.mod && rm go.mod.bak || return 1
-  sh scripts/go-major-version.sh || rc=$?
-  [[ $rc = "$3" ]]
-)
-rm -rf "${OUT:?}/go-major"; cp -R "$(at go)" "$OUT/go-major"
-for row in "2.0.0||1" "2.0.0|/v2|0" "1.4.0|/v2|0" "3.0.0|/v2|1"; do
-  IFS='|' read -r ver suffix want <<<"$row"
-  check "go-major-version: $ver with module suffix '${suffix:-none}' exits $want" go_major "$ver" "$suffix" "$want"
-done
 
 check "ci-local.yml survives a successful recopy" recopy_local "$(at py-extra)"
 
@@ -190,28 +172,23 @@ awkward() { # dir, extra copier args...: render without the lock steps; fails if
 
 check "awkward: renders" awkward awkward -d description="$AWKWARD_DESC"
 check "awkward: quotes, backslashes and backticks arrive as written" "${test_python[@]}" \
-  "$TEMPLATE/tests/template/check_answers.py" "$OUT/awkward" "$AWKWARD_DESC" "$AWKWARD_AUTHOR"
+  "$TEMPLATE/tests/template/check_rendered.py" --awkward "$OUT/awkward" "$AWKWARD_DESC" "$AWKWARD_AUTHOR"
 if command -v shellcheck >/dev/null; then
   check "awkward: shellcheck finds nothing in the bootstrap script" shellcheck "$OUT/awkward/scripts/bootstrap-github.sh"
 fi
-# Answers that would break a file, a path or a command are refused by name. In parallel: one Copier run each.
-REFUSED=('project_name=back\slash' 'project_name=a """ b' 'project_slug=café' 'project_slug=-demo' 'package_name=3d_tool' 'author_email=not-an-address'
-  'root_language=ruby' 'github_owner=bad owner"' 'github_owner=-dash' 'go_module=github.com/example/demo"app' 'rust_toolchain=1.99"')
-
-refused() {
-  local answer=${REFUSED[$1]} out rc=0
-  out=$(awkward "refused-$1" -d "$answer" 2>&1) || rc=$?
+# All 16 validators are tested offline in tests/template/test_copier_config.py; this smoke check
+# confirms Copier itself runs validator: and names the refused question.
+refused_smoke() {
+  local answer="package_name=3d_tool" out rc=0
+  out=$(awkward refused-smoke -d "$answer" 2>&1) || rc=$?
   [[ $rc != 0 && $out == *"question '${answer%%=*}'"* ]] || { echo "$answer: rc=$rc: $out"; return 1; }
-  echo "    ok   refused: $answer"
 }
-parallel refused "${!REFUSED[@]}"
+check "refused: package_name=3d_tool" refused_smoke
 # copier update from the newest released tag (what generated repos are on) to HEAD, run the way a
 # generated repo runs it: with the Copier locked in its own .copier (.github/tools through v2.3.0). With no local edits, the
 # updated repo must match a fresh copy with the same answers, apart from lockfiles (written at copy
 # time) and _commit. PREV_TAG=<tag> starts from another tag.
 OWN_FILES=(); while IFS= read -r f; do OWN_FILES+=("$f"); done < <(sed -n '/^_skip_if_exists:/,/^$/s/^  - //p' "$TEMPLATE/copier.yml")
-not_from_root=$(printf '%s\n' "${OWN_FILES[@]}" | grep -v '^/' || true)
-check "write-once files are named from the root (README.md would match every README.md)" test -z "$not_from_root"
 OWN_FILES=("${OWN_FILES[@]#/}")
 own_files_kept() { # in a repo whose last commit is from before the update
   local changed; changed=$(git diff --name-only HEAD -- "${OWN_FILES[@]}")

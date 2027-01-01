@@ -13,7 +13,7 @@ trap 'rm -rf "$OUT"' EXIT
 
 run_test() {
   case "$1" in
-    tests/template/test_coverage.py|tests/template/test_root_language.py)
+    tests/template/test_coverage.py|tests/template/test_copier_config.py)
       ./scripts/dev-tool.sh copier-python "$1" ;;
     *.py) python3 "$1" ;;
     shellcheck) shellcheck -x -S warning scripts/*.sh skills/*/scripts/*.sh tests/*/bin/gh tests/*/*.sh evals/*/*/place-files.sh ;;

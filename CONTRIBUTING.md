@@ -59,7 +59,7 @@ Fetch tags and full history for compatibility tests. Forks without the relevant 
 ### Where to put a check
 
 - Add an `answer_set` row in `scripts/test-template.sh` to exercise a new branch. That script runs Copier, the verifier and the probes that modify a generated repo. `tests/template/runner.sh` handles the arguments and parallel jobs. The coverage check reads the saved answers and requires every choice, both values of booleans, and both sides of conditional questions and file names. A nested condition needs both outcomes with its parent present. This measures individual branches, without requiring every combination or testing each inline Jinja expression.
-- Put read-only assertions about generated files in `tests/template/check_rendered.py`. It runs once per answer set, before the probes. `tests/template/check_answers.py` checks free-text escaping.
+- Put read-only assertions about generated files in `tests/template/check_rendered.py`. It runs once per answer set, before the probes, and checks free-text escaping via `--awkward`. Offline `copier.yml` validator, root-language and template-invariant tests live in `tests/template/test_copier_config.py`.
 - A test that needs a rendered repo calls `gen` from `tests/template/generate.sh`.
 - Put GitHub settings validation and comparison in `includes/github-settings.jq`. Copier embeds it in the standalone bootstrap script. Test API behavior against the recordings in `tests/github-settings/`.
 - The eval workflow calls `scripts/eval-catch-up.py`. Its implementation lives in `scripts/skill_evals/`. Test scheduling, result interpretation and reporting with `tests/eval-catch-up/test_catch_up.py` without spending Claude usage or writing issues.

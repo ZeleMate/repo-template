@@ -1,6 +1,7 @@
 """Read-only assertions for one or more rendered answer sets. Run with the central workflow repo's tools."""
 
 import argparse
+import ast
 import io
 import json
 import os
@@ -81,6 +82,16 @@ class Rendered(unittest.TestCase):
 
     def folder(self, language):
         return "." if language == self.answers.get("root_language") else language
+
+    def test_answer_set_invariants(self):
+        """Pin answer-table combinations that branch coverage alone doesn't require."""
+        expected = {
+            "go-priv": {"go_version": PROFILES["go"]["newest"]},
+            "multi": {"license": "Proprietary"},
+            "cased": {"repo_name": "LegalQA_v2", "project_slug": "legalqa-v2"},
+        }
+        for key, value in expected.get(self.repo.name, {}).items():
+            self.assertEqual(self.answers.get(key), value, f"{self.repo.name}: {key}")
 
     def test_baseline(self):
         if self.languages:
@@ -548,6 +559,49 @@ class Rendered(unittest.TestCase):
         self.assertNotIn("--squash", text)
 
 
+def check_awkward(repo: Path, desc: str, author: str) -> int:
+    """Confirm that awkward free-text answers arrive intact in every target format."""
+
+    def toml(rel: str):
+        return tomllib.loads((repo / rel).read_text())
+
+    py = toml("python/pyproject.toml")["project"]
+    rs = toml("rust/Cargo.toml")["package"]
+    ts = json.loads((repo / "typescript/package.json").read_text())
+    line = next(
+        line
+        for line in (repo / "scripts/bootstrap-github.sh").read_text().splitlines()
+        if line.startswith("DESCRIPTION=")
+    )
+    sh = subprocess.run(
+        ["bash", "-c", line + '\nprintf %s "$DESCRIPTION"'],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    got = {
+        "pyproject description": (py["description"], desc),
+        "pyproject author": (py["authors"][0]["name"], author),
+        "Cargo.toml description": (rs["description"], desc),
+        "package.json description": (ts["description"], desc),
+        "package.json author": (ts["author"], author),
+        "bootstrap description": (sh, desc),
+        "Python docstring": (
+            ast.get_docstring(ast.parse((repo / "python/src/demo_app/__init__.py").read_text())),
+            '"Demo" App.',
+        ),
+        "REUSE.toml copyright": (toml("REUSE.toml")["annotations"][0]["SPDX-FileCopyrightText"], author),
+    }
+    problems = [f"{k}: {have!r}, want {want!r}" for k, (have, want) in got.items() if have != want]
+    if (repo / "pwned").exists():
+        problems.append("the description ran as a command")
+    if problems:
+        print("\n".join(problems))
+        return 1
+    return 0
+
+
 def run_all(repos: list[Path], *, verbose: bool = False, pattern: str | None = None) -> int:
     loader = unittest.TestLoader()
     if pattern:
@@ -578,8 +632,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-v", "--verbose", action="store_true", help="show individual test results")
     parser.add_argument("-k", dest="pattern", help="only run tests matching this substring")
-    parser.add_argument("repos", nargs="+", type=Path, help="rendered repo directories to check")
+    parser.add_argument(
+        "--awkward",
+        nargs=3,
+        metavar=("DIR", "DESC", "AUTHOR"),
+        help="verify free-text escaping in a rendered repo",
+    )
+    parser.add_argument("repos", nargs="*", type=Path, help="rendered repo directories to check")
     args = parser.parse_args(argv)
+    if args.awkward and args.repos:
+        parser.error("--awkward cannot be combined with positional repos")
+    if args.awkward:
+        repo_dir, desc, author = args.awkward
+        return check_awkward(Path(repo_dir), desc, author)
+    if not args.repos:
+        parser.error("provide at least one repo directory or --awkward DIR DESC AUTHOR")
     return run_all(args.repos, verbose=args.verbose, pattern=args.pattern)
 
 

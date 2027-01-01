@@ -5,18 +5,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from check_coverage import path_gaps, question_gaps
-from copier_context import evaluate_defaults, load_config, make_env
+from copier_context import CopierModel
 from jinja2 import Environment
 
 
 class Coverage(unittest.TestCase):
     def test_evaluate_defaults_fills_computed_and_skipped_booleans(self):
-        config = load_config()
-        env = make_env(config)
-        baseline = evaluate_defaults(
-            env,
-            config,
-            {"languages": [], "visibility": "private", "github_plan": "free", "license": "Proprietary"},
+        model = CopierModel.load()
+        baseline = model.evaluate(
+            {"languages": [], "visibility": "private", "github_plan": "free", "license": "Proprietary"}
         )
         self.assertTrue(baseline["baseline"])
         self.assertFalse(baseline["is_public"])
@@ -26,9 +23,7 @@ class Coverage(unittest.TestCase):
         self.assertFalse(baseline["publishes"])
         self.assertEqual(baseline["lang_dir"], {})
 
-        python = evaluate_defaults(
-            env,
-            config,
+        python = model.evaluate(
             {
                 "languages": ["python"],
                 "root_language": "python",
@@ -37,7 +32,7 @@ class Coverage(unittest.TestCase):
                 "license": "MIT",
                 "releases": True,
                 "publishes": True,
-            },
+            }
         )
         self.assertFalse(python["baseline"])
         self.assertTrue(python["is_public"])
