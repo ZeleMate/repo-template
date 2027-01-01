@@ -7,13 +7,16 @@
 # ../update-keeps-local-edits/place-files.sh says why the render runs tasks and ~/.gitconfig is needed.
 set -eu
 template="$(cd "$(dirname "$0")/../../.." && pwd)"
+# shellcheck source=evals/lib/scaffold.sh
+source "$template/evals/lib/scaffold.sh"
+eval_require_template "$template"
 ws=$(pwd)
 
 # 1. Template mirror: one commit and one annotated tag per version. Without skills/, so that the only
 #    scripts the agent finds are the plugin's, and without evals/, which holds this case's graders.
 old=$(mktemp -d)  # apart, because a shallow fetch would make the mirror a shallow clone
 git init -q --bare "$old"
-git -C "$old" fetch -q --no-tags --depth 1 https://github.com/ZeleMate/repo-template refs/tags/v3.0.1
+git -C "$old" fetch -q --no-tags --depth 1 "${EVAL_TEMPLATE_REMOTE:-https://github.com/ZeleMate/repo-template}" refs/tags/v3.0.1
 git init -q -b main template-mirror
 cd template-mirror
 publish() { # tag, repo and commit to take the files from, release notes
@@ -34,8 +37,7 @@ cd "$ws"
 rm -rf "$old"
 
 # 2. Render at v3.0.1, with tasks.
-answers=$(mktemp)
-cat >"$answers" <<YML
+eval_render "$template" "$ws/template-mirror" invoice-tool --vcs-ref v3.0.1 <<'YML'
 project_name: Invoice Tool
 author_name: Ada Lovelace
 author_email: ada@example.com
@@ -44,23 +46,19 @@ languages: [python]
 visibility: private
 agentic: false
 YML
-"$template/scripts/dev-tool.sh" copier copy --trust --defaults --quiet --vcs-ref v3.0.1 --data-file "$answers" "$ws/template-mirror" invoice-tool
-rm "$answers"
 
 # 3. Commit the render, then the repo's own rules.
 cd invoice-tool
-commit() { git add -A && git -c user.name="Ada Lovelace" -c user.email=ada@example.com commit -qm "$1"; }
 replace() { # file, exact line, replacement lines
   LINE=$2 NEW=$3 perl -0pi -e 's/^\Q$ENV{LINE}\E$/$ENV{NEW}/m or die "place-files.sh: no such line in $ARGV: $ENV{LINE}\n"' "$1"
 }
-git init -q -b main
-commit "chore: generate from repo-template v3.0.1"
+eval_git_init . "chore: generate from repo-template v3.0.1"
 
 # This command fails: `slow` isn't a registered marker, and the template's pytest config is strict. The
 # verify script runs only the template's own `uv run pytest --cov`, so it passes.
 ! grep -q slow pyproject.toml || { echo "place-files.sh: pyproject.toml has a slow marker" >&2; exit 1; }
 replace AGENTS.md 'uv run pytest --cov' 'uv run pytest --cov -m "not slow"   # the slow tests need the ERP sandbox and run nightly'
-commit "test: skip slow tests in the default run"
+eval_commit . "test: skip slow tests in the default run"
 
 replace AGENTS.md '- New behaviour needs tests. Changed lines need at least 90% coverage (enforced in CI).' \
   '- New behaviour needs tests. Changed lines need at least 95% coverage here, because a wrong amount reaches a supplier.'
@@ -68,16 +66,12 @@ replace AGENTS.md '- Pin every GitHub Action to a full commit SHA with a version
   '- Never log invoice contents or supplier names, not even at debug level.
 - Pin every GitHub Action to a full commit SHA with a version comment.'
 printf '\n## Invoices\n\nAmounts are integer cents; never floats.\n' >>AGENTS.md
-commit "docs: write down our own rules for invoices"
+eval_commit . "docs: write down our own rules for invoices"
 
 printf '# Glossary\n\n- **Credit note:** an invoice with a negative total.\n' >docs/glossary.md
 replace CLAUDE.md '@AGENTS.md' '@AGENTS.md
 @docs/glossary.md'
-commit "docs: give Claude the glossary"
+eval_commit . "docs: give Claude the glossary"
 
 # 4. Git identity for the agent's commit.
-cat >"$HOME/.gitconfig" <<'INI'
-[user]
-	name = Ada Lovelace
-	email = ada@example.com
-INI
+eval_write_gitconfig

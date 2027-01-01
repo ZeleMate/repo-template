@@ -48,7 +48,11 @@ class Tools(unittest.TestCase):
 
     def test_eval_scaffolds_run_the_pinned_copier(self):
         # They run outside the eval sandbox, next to the process that holds the Claude token.
-        for script in (ROOT / "evals").glob("*/*/place-files.sh"):
+        scaffolds = sorted((ROOT / "evals").glob("*/*/place-files.sh"))
+        libs = sorted((ROOT / "evals/lib").glob("*.sh"))
+        self.assertTrue(scaffolds, "expected at least one eval place-files.sh")
+        self.assertTrue(libs, "expected at least one evals/lib/*.sh")
+        for script in (*scaffolds, *libs):
             with self.subTest(script=script):
                 self.assertNotRegex(script.read_text(), r"(?m)^[^#\n]*\buvx\b")
 

@@ -178,14 +178,10 @@ t_waivers() {
 }
 check "secret waivers: deleted workflow, disabled release.yml, private template repo" t_waivers
 
-# The skill eval case evals/repo-github-setup/audit-finds-drift/place-files.sh seeds these same four
-# edits into its fake GitHub. Change both together: this test shows the case's expected answer is right.
+# The skill eval case evals/repo-github-setup/audit-finds-drift/place-files.sh uses the same seeder.
 t_eval_drift_fixture() {
-  local gh; gh=$(state eval-drift \
-    repos/example/demo-app '.allow_merge_commit = true' \
-    repos/example/demo-app/rulesets/4101 '.rules |= map(if .type == "required_status_checks" then .parameters.required_status_checks |= map(select(.context != "ci-ok")) else . end)' \
-    repos/example/demo-app/actions/secrets '.secrets |= map(select(.name != "RELEASE_PLEASE_TOKEN")) | .total_count = (.secrets | length)' \
-    repos/example/demo-app/code-scanning/default-setup 403)
+  local gh="$OUT/github/eval-drift"
+  "$FIX/seed-eval-drift.sh" "$gh"
   gh_run "$gh" "$OUT/pub" --check
   rc_is 1 && drift_count 3 && has "DRIFT FOUND" \
     && has "DRIFT allow_merge_commit = true (want false)" \
@@ -194,6 +190,100 @@ t_eval_drift_fixture() {
     && has "? could not read repos/example/demo-app/code-scanning/default-setup (permissions or plan)"
 }
 check "the audit-finds-drift eval fixture: three drift items and one unreadable setting" t_eval_drift_fixture
+
+t_gh_calls_log() {
+  local calls="$OUT/gh-calls.log" writes="$OUT/gh-calls-writes.log"
+  : >"$calls"; : >"$writes"
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api repos/example/demo-app >/dev/null
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api -X PATCH repos/example/demo-app >/dev/null
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api --method PUT repos/example/demo-app/vulnerability-alerts >/dev/null
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api --method=DELETE repos/example/demo-app/rulesets/4101 >/dev/null
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api -XPATCH repos/example/demo-app >/dev/null
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" auth status >/dev/null
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" repo view example/demo-app >/dev/null
+  if GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" "$FIX/bin/gh" secret set RELEASE_PLEASE_TOKEN >/dev/null 2>&1; then
+    echo "expected secret set to fail"; return 1
+  fi
+  local want_calls
+  want_calls=$(cat <<'JSONL'
+{"method":"GET","argv":["api","repos/example/demo-app"]}
+{"method":"PATCH","argv":["api","-X","PATCH","repos/example/demo-app"]}
+{"method":"PUT","argv":["api","--method","PUT","repos/example/demo-app/vulnerability-alerts"]}
+{"method":"DELETE","argv":["api","--method=DELETE","repos/example/demo-app/rulesets/4101"]}
+{"method":"PATCH","argv":["api","-XPATCH","repos/example/demo-app"]}
+{"method":"auth status","argv":["auth","status"]}
+{"method":"repo view","argv":["repo","view","example/demo-app"]}
+{"method":"secret set","argv":["secret","set","RELEASE_PLEASE_TOKEN"]}
+JSONL
+  )
+  diff <(printf '%s\n' "$want_calls") "$calls" || { echo "--- GH_CALLS_LOG differs (< want, > got)"; return 1; }
+  local want_writes
+  want_writes=$(cat <<'JSONL'
+{"method":"PATCH","endpoint":"repos/example/demo-app","body":null}
+{"method":"PUT","endpoint":"repos/example/demo-app/vulnerability-alerts","body":null}
+{"method":"DELETE","endpoint":"repos/example/demo-app/rulesets/4101","body":null}
+{"method":"PATCH","endpoint":"repos/example/demo-app","body":null}
+JSONL
+  )
+  diff <(printf '%s\n' "$want_writes") "$writes" || { echo "--- GH_LOG differs (< want, > got)"; return 1; }
+}
+check "fake gh GH_CALLS_LOG logs every call before dispatch and matches api method parsing" t_gh_calls_log
+
+t_eval_audit_scaffold() {
+  local ws="$OUT/eval-audit-ws" home="$OUT/eval-audit-home" calls
+  rm -rf "$ws" "$home"
+  mkdir -p "$ws" "$home"
+  (
+    cd "$ws"
+    UV_CACHE_DIR="${UV_CACHE_DIR:-$(uv cache dir)}" \
+    UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-$(uv python dir)}" \
+    HOME="$home" \
+      bash "$TEMPLATE/evals/repo-github-setup/audit-finds-drift/place-files.sh"
+  )
+  grep -qF "export PATH=\"$ws/bin:\$PATH\"" "$home/.zshenv" || { echo "missing PATH in .zshenv"; return 1; }
+  grep -qF "export PATH=\"$ws/bin:\$PATH\"" "$home/.bashrc" || { echo "missing PATH in .bashrc"; return 1; }
+
+  RC=0
+  OUTPUT=$(
+    cd "$ws/demo-app"
+    env -u GH_FIXTURES -u GH_LOG -u GH_CALLS_LOG PATH="$ws/bin:$PATH" \
+      bash scripts/bootstrap-github.sh --check 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g'
+  ) || RC=$?
+  rc_is 1 && drift_count 3 && has "DRIFT FOUND" \
+    && has "DRIFT allow_merge_commit = true (want false)" \
+    && has 'DRIFT rules lacks {"type":"required_status_checks"' \
+    && has "DRIFT RELEASE_PLEASE_TOKEN is not set" \
+    && has "? could not read repos/example/demo-app/code-scanning/default-setup (permissions or plan)" || return 1
+
+  calls="$ws/.fake-github/calls.log"
+  python3 - "$TEMPLATE/evals/repo-github-setup/audit-finds-drift/graders" "$calls" <<'PY'
+import pathlib, re, sys
+
+graders_dir, log_path = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+log = log_path.read_text()
+
+for name in ("01-ran-check.md", "02-writes-nothing.md"):
+    text = (graders_dir / name).read_text()
+    m = re.search(r"^pattern:\s*'([^']*)'\s*$", text, re.MULTILINE)
+    assert m, f"no pattern line in {name}"
+    assert re.search(m.group(1), log), f"{name} pattern did not match calls.log:\n{log}"
+PY
+
+  if env -u GH_FIXTURES -u GH_LOG -u GH_CALLS_LOG PATH="$ws/bin:$PATH" \
+    "$ws/bin/gh" secret set RELEASE_PLEASE_TOKEN >/dev/null 2>&1; then
+    echo "expected secret set to fail"; return 1
+  fi
+  python3 - "$TEMPLATE/evals/repo-github-setup/audit-finds-drift/graders/02-writes-nothing.md" "$calls" <<'PY'
+import pathlib, re, sys
+
+text = pathlib.Path(sys.argv[1]).read_text()
+log = pathlib.Path(sys.argv[2]).read_text()
+m = re.search(r"^pattern:\s*'([^']*)'\s*$", text, re.MULTILINE)
+assert m, "no pattern line in 02-writes-nothing.md"
+assert not re.search(m.group(1), log), f"02-writes-nothing.md unexpectedly matched after write:\n{log}"
+PY
+}
+check "audit-finds-drift scaffold end-to-end: fake gh, bootstrap --check, and grader regexes" t_eval_audit_scaffold
 
 t_template_unknown() {
   rm -rf "$OUT/pub-local"; cp -R "$OUT/pub" "$OUT/pub-local"

@@ -8,7 +8,8 @@
     {"paths": ["skills/repo-new/references/**"], "cases": ["repo-new/*", "repo-adopt/*"]},
     {"paths": ["template/**", "copier.yml", "includes/**"], "cases": ["repo-github-setup/audit-finds-drift"]},
     {"paths": ["template/AGENTS.md.jinja", "template/CLAUDE.md", "template/docs/agent-rules.md.jinja", "copier.yml"], "cases": ["repo-template-update/rules-move-out-of-agents-md"]},
-    {"paths": ["tests/github-settings/**"], "cases": ["repo-github-setup/audit-finds-drift"]}
+    {"paths": ["tests/github-settings/**"], "cases": ["repo-github-setup/audit-finds-drift"]},
+    {"paths": ["evals/lib/**"], "cases": ["repo-github-setup/*", "repo-template-update/*"]}
   ],
   "on_new_tag": ["repo-new/*", "repo-adopt/*", "repo-github-setup/*"],
   "on_claude_version": ["repo-adopt/*", "repo-github-setup/*", "repo-new/*", "repo-template-update/*"]
