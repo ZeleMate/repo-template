@@ -15,6 +15,12 @@ import yaml
 
 PROFILES = json.loads((Path(__file__).resolve().parents[2] / "includes/languages.json").read_text())
 
+PINNED_ANSWER_SETS = {
+    "go-priv": {"go_version": PROFILES["go"]["newest"]},
+    "multi": {"license": "Proprietary"},
+    "cased": {"repo_name": "LegalQA_v2", "project_slug": "legalqa-v2"},
+}
+
 GITHUB_OWNED = ("actions/", "github/")
 # The allowlist also applies to an action called inside another one, and no workflow here shows those.
 # So this stays a list: when a pin moves, look for `uses:` in the action.yml of a composite action.
@@ -85,12 +91,7 @@ class Rendered(unittest.TestCase):
 
     def test_answer_set_invariants(self):
         """Pin answer-table combinations that branch coverage alone doesn't require."""
-        expected = {
-            "go-priv": {"go_version": PROFILES["go"]["newest"]},
-            "multi": {"license": "Proprietary"},
-            "cased": {"repo_name": "LegalQA_v2", "project_slug": "legalqa-v2"},
-        }
-        for key, value in expected.get(self.repo.name, {}).items():
+        for key, value in PINNED_ANSWER_SETS.get(self.repo.name, {}).items():
             self.assertEqual(self.answers.get(key), value, f"{self.repo.name}: {key}")
 
     def test_baseline(self):
@@ -602,7 +603,18 @@ def check_awkward(repo: Path, desc: str, author: str) -> int:
     return 0
 
 
-def run_all(repos: list[Path], *, verbose: bool = False, pattern: str | None = None) -> int:
+def run_all(
+    repos: list[Path],
+    *,
+    verbose: bool = False,
+    pattern: str | None = None,
+    require_pinned_sets: bool = False,
+) -> int:
+    if require_pinned_sets:
+        missing = sorted(set(PINNED_ANSWER_SETS) - {repo.name for repo in repos})
+        if missing:
+            print(f"MISSING pinned answer sets: {', '.join(missing)}")
+            return 1
     loader = unittest.TestLoader()
     if pattern:
         loader.testNamePatterns = [f"*{pattern}*"]
@@ -638,16 +650,28 @@ def main(argv: list[str] | None = None) -> int:
         metavar=("DIR", "DESC", "AUTHOR"),
         help="verify free-text escaping in a rendered repo",
     )
+    parser.add_argument(
+        "--require-pinned-sets",
+        action="store_true",
+        help="fail if any pinned answer set in PINNED_ANSWER_SETS is absent from repos",
+    )
     parser.add_argument("repos", nargs="*", type=Path, help="rendered repo directories to check")
     args = parser.parse_args(argv)
     if args.awkward and args.repos:
         parser.error("--awkward cannot be combined with positional repos")
+    if args.awkward and args.require_pinned_sets:
+        parser.error("--require-pinned-sets cannot be combined with --awkward")
     if args.awkward:
         repo_dir, desc, author = args.awkward
         return check_awkward(Path(repo_dir), desc, author)
     if not args.repos:
         parser.error("provide at least one repo directory or --awkward DIR DESC AUTHOR")
-    return run_all(args.repos, verbose=args.verbose, pattern=args.pattern)
+    return run_all(
+        args.repos,
+        verbose=args.verbose,
+        pattern=args.pattern,
+        require_pinned_sets=args.require_pinned_sets,
+    )
 
 
 if __name__ == "__main__":

@@ -95,7 +95,7 @@ test_python=(uv run --locked --no-build --project "$CENTRAL_DIR/tools" python)
 check "answer sets cover the template" "${test_python[@]}" "$TEMPLATE/tests/template/check_coverage.py" "$OUT" "${SETS[@]}"
 rendered_dirs=()
 for s in "${SETS[@]}"; do rendered_dirs+=("$(at "$s")"); done
-check "rendered files" "${test_python[@]}" "$TEMPLATE/tests/template/check_rendered.py" "${rendered_dirs[@]}"
+check "rendered files" "${test_python[@]}" "$TEMPLATE/tests/template/check_rendered.py" --require-pinned-sets "${rendered_dirs[@]}"
 
 check "py: verify ran the profile's Python checks" ran py "typecheck: uv run pyright -p pyproject.toml" "test: uv run pytest --cov" "build: uv build"
 check "ts: verify ran the profile's TypeScript checks" ran ts "format: pnpm run format:check" "lint: pnpm run lint" "test: pnpm run test:coverage"
