@@ -182,6 +182,7 @@ class TriggerTable(unittest.TestCase):
         self.assert_due("skills/repo-new/scripts/verify-generated.sh", NEW, ADOPT, RULE, MOVE, UPDATE)
         self.assert_due("skills/repo-new/scripts/verify_generated.py", NEW, ADOPT, RULE, MOVE, UPDATE)
         self.assert_due("skills/repo-new/references/answers.md", NEW, ADOPT)
+        self.assert_due("evals/lib/scaffold.sh", AUDIT, SETUP, RULE, MOVE, UPDATE)
 
     def test_template_and_recordings_make_the_cases_that_render_head_due(self):
         for path in ("template/REVIEW.md.jinja", "includes/languages.json", "tests/github-settings/bin/gh"):

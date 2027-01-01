@@ -325,6 +325,23 @@ class TemplateInvariants(unittest.TestCase):
         not_from_root = [pattern for pattern in patterns if not pattern.startswith("/")]
         self.assertEqual(not_from_root, [])
 
+    def test_required_answers_only_resolves_forward_when_defaults(self):
+        """package_name references languages (declared later); Copier still computes its default."""
+        required = {
+            "project_name": "Demo App",
+            "author_name": "Ada Lovelace",
+            "author_email": "ada@example.com",
+            "github_owner": "example",
+        }
+        evaluated = MODEL.evaluate(required)
+        self.assertEqual(evaluated["languages"], ["python"])
+        self.assertEqual(evaluated["package_name"], "demo_app")
+        smoke = MODEL.render_template_file(
+            "template/[% if 'python' in languages %][[ lang_dir.python ]][% endif %]/tests/test_smoke.py.jinja",
+            required,
+        )
+        self.assertIn("from demo_app import greet", smoke)
+
     def test_go_major_version_script(self):
         cases = [
             ("2.0.0", "/v2", 0),

@@ -15,7 +15,7 @@ template="$(cd "$(dirname "$0")/../../.." && pwd)"
 # shellcheck source=evals/lib/scaffold.sh
 source "$template/evals/lib/scaffold.sh"
 eval_require_template "$template"
-[ -x "$template/tests/github-settings/bin/gh" ] && [ -x "$template/tests/github-settings/seed-eval-drift.sh" ] || {
+[[ -x "$template/tests/github-settings/bin/gh" ]] && [[ -x "$template/tests/github-settings/seed-eval-drift.sh" ]] || {
   echo "place-files.sh: missing fake gh or drift seeder under $template/tests/github-settings" >&2; exit 1; }
 ws=$(pwd)
 

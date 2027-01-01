@@ -31,7 +31,7 @@ cd invoice-tool
 eval_git_init . "chore: generate from repo-template v2.0.0"
 
 settings=.claude/settings.json
-if [ "$(grep -c '"ask": \[' "$settings")" != 1 ] || grep -q '"allow"' "$settings"; then
+if [[ "$(grep -c '"ask": \[' "$settings")" != 1 ]] || grep -q '"allow"' "$settings"; then
   echo "place-files.sh: $settings doesn't have one ask list and no allow list" >&2; exit 1
 fi
 sed -i.bak 's/"ask": \[/"allow": [/' "$settings" && rm "$settings.bak"

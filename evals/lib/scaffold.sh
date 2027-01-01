@@ -4,7 +4,7 @@
 
 eval_require_template() {
   local template=$1
-  [ -f "$template/copier.yml" ] || {
+  [[ -f "$template/copier.yml" ]] || {
     echo "eval scaffold: no template checkout at $template; the CLI must run the scaffold in place" >&2
     return 1
   }
@@ -16,7 +16,7 @@ eval_require_template() {
 eval_mirror_tags() {
   local dst=$1
   shift
-  [ "$#" -gt 0 ] || {
+  [[ "$#" -gt 0 ]] || {
     echo "eval_mirror_tags: at least one tag is required" >&2
     return 1
   }
@@ -28,18 +28,19 @@ eval_mirror_tags() {
     last_tag=$tag
   done
 
-  git init -q "$dst"
-  git -C "$dst" fetch -q --no-tags "$remote" "${refspecs[@]}"
-  git -C "$dst" -c advice.detachedHead=false checkout -q "$last_tag"
+  git init -q "$dst" || return 1
+  git -C "$dst" fetch -q --no-tags "$remote" "${refspecs[@]}" || return 1
+  git -C "$dst" -c advice.detachedHead=false checkout -q "$last_tag" || return 1
   (
-    set -eu
-    cd "$dst"
+    cd "$dst" || exit 1
     FILTER_BRANCH_SQUELCH_WARNING=1 git -c user.name=mirror -c user.email=mirror@example.com filter-branch \
-      --index-filter 'git rm -rq --cached --ignore-unmatch skills' --tag-name-filter cat -- --tags >/dev/null
-    git for-each-ref --format='delete %(refname)' refs/original | git update-ref --stdin
-    git -c advice.detachedHead=false checkout -q "$last_tag"
-  )
-  [ -z "$(git -C "$dst" log --tags --format=%h -- skills)" ] || {
+      --index-filter 'git rm -rq --cached --ignore-unmatch skills' --tag-name-filter cat -- --tags >/dev/null || exit 1
+    git for-each-ref --format='delete %(refname)' refs/original | git update-ref --stdin || exit 1
+    git -c advice.detachedHead=false checkout -q "$last_tag" || exit 1
+  ) || return 1
+  local remaining
+  remaining=$(git -C "$dst" log --tags --format=%h -- skills) || return 1
+  [[ -z "$remaining" ]] || {
     echo "eval_mirror_tags: $dst still has skills/" >&2
     return 1
   }
@@ -51,25 +52,24 @@ eval_render() {
   local template=$1 src=$2 dst=$3
   shift 3
   (
-    set -eu
-    answers=$(mktemp)
+    answers=$(mktemp) || exit 1
     trap 'rm -f "$answers"' EXIT
-    cat >"$answers"
-    "$template/scripts/dev-tool.sh" copier copy --trust --defaults --quiet --data-file "$answers" "$@" "$src" "$dst"
+    cat >"$answers" || exit 1
+    "$template/scripts/dev-tool.sh" copier copy --trust --defaults --quiet --data-file "$answers" "$@" "$src" "$dst" || exit 1
   )
 }
 
 # eval_commit <dir> <commit_msg> [author_name] [author_email]
 eval_commit() {
   local dir=$1 msg=$2 name=${3:-Ada Lovelace} email=${4:-ada@example.com}
-  git -C "$dir" add -A
-  git -C "$dir" -c "user.name=$name" -c "user.email=$email" commit -qm "$msg"
+  git -C "$dir" add -A || return 1
+  git -C "$dir" -c "user.name=$name" -c "user.email=$email" commit -qm "$msg" || return 1
 }
 
 # eval_git_init <dir> <commit_msg> [author_name] [author_email]
 eval_git_init() {
   local dir=$1 msg=$2 name=${3:-Ada Lovelace} email=${4:-ada@example.com}
-  git -C "$dir" init -q -b main
+  git -C "$dir" init -q -b main || return 1
   eval_commit "$dir" "$msg" "$name" "$email"
 }
 

@@ -70,6 +70,28 @@ t_mirror_tags() {
 }
 check "eval_mirror_tags fetches requested tags and strips skills/ history" t_mirror_tags
 
+t_mirror_tags_failure_never_rewrites_history() {
+  local fake_bin="$OUT/fake-git-bin" log="$OUT/fake-git.log" mirror="$OUT/missing-mirror"
+  rm -rf "$fake_bin" "$mirror"
+  mkdir -p "$fake_bin"
+  : >"$log"
+  cat >"$fake_bin/git" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_GIT_LOG"
+exit 1
+SH
+  chmod +x "$fake_bin/git"
+  if PATH="$fake_bin:$PATH" FAKE_GIT_LOG="$log" eval_mirror_tags "$mirror" v1.0.0 2>/dev/null; then
+    echo "expected eval_mirror_tags to fail when git init fails"; return 1
+  fi
+  ! grep -qE 'filter-branch|update-ref' "$log" || {
+    echo "filter-branch or update-ref ran after init failure:"
+    cat "$log"
+    return 1
+  }
+}
+check "eval_mirror_tags aborts on git init failure without running filter-branch" t_mirror_tags_failure_never_rewrites_history
+
 t_render_and_git() {
   local repo="$OUT/rendered"
   eval_render "$TEMPLATE" "$TEMPLATE" "$repo" --skip-tasks --vcs-ref HEAD <<'YML'

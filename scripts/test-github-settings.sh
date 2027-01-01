@@ -181,7 +181,8 @@ check "secret waivers: deleted workflow, disabled release.yml, private template 
 # The skill eval case evals/repo-github-setup/audit-finds-drift/place-files.sh uses the same seeder.
 t_eval_drift_fixture() {
   local gh="$OUT/github/eval-drift"
-  "$FIX/seed-eval-drift.sh" "$gh"
+  rm -rf "$gh"
+  "$FIX/seed-eval-drift.sh" "$gh" || return 1
   gh_run "$gh" "$OUT/pub" --check
   rc_is 1 && drift_count 3 && has "DRIFT FOUND" \
     && has "DRIFT allow_merge_commit = true (want false)" \
@@ -191,16 +192,27 @@ t_eval_drift_fixture() {
 }
 check "the audit-finds-drift eval fixture: three drift items and one unreadable setting" t_eval_drift_fixture
 
+t_seed_eval_drift_refuses_existing() {
+  local existing="$OUT/existing-dir"
+  rm -rf "$existing"; mkdir -p "$existing"
+  printf 'keep\n' >"$existing/unrelated.txt"
+  if "$FIX/seed-eval-drift.sh" "$existing" >/dev/null 2>&1; then
+    echo "expected seed-eval-drift.sh to refuse existing directory"; return 1
+  fi
+  [[ "$(cat "$existing/unrelated.txt")" = "keep" ]] || { echo "unrelated file was modified or deleted"; return 1; }
+}
+check "seed-eval-drift.sh refuses an existing destination and leaves its contents intact" t_seed_eval_drift_refuses_existing
+
 t_gh_calls_log() {
   local calls="$OUT/gh-calls.log" writes="$OUT/gh-calls-writes.log"
   : >"$calls"; : >"$writes"
-  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api repos/example/demo-app >/dev/null
-  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api -X PATCH repos/example/demo-app >/dev/null
-  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api --method PUT repos/example/demo-app/vulnerability-alerts >/dev/null
-  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api --method=DELETE repos/example/demo-app/rulesets/4101 >/dev/null
-  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api -XPATCH repos/example/demo-app >/dev/null
-  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" auth status >/dev/null
-  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" repo view example/demo-app >/dev/null
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api repos/example/demo-app >/dev/null || return 1
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api -X PATCH repos/example/demo-app >/dev/null || return 1
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api --method PUT repos/example/demo-app/vulnerability-alerts >/dev/null || return 1
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api --method=DELETE repos/example/demo-app/rulesets/4101 >/dev/null || return 1
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" api -XPATCH repos/example/demo-app >/dev/null || return 1
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" auth status >/dev/null || return 1
+  GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" GH_LOG="$writes" "$FIX/bin/gh" repo view example/demo-app >/dev/null || return 1
   if GH_FIXTURES="$RECORDED" GH_CALLS_LOG="$calls" "$FIX/bin/gh" secret set RELEASE_PLEASE_TOKEN >/dev/null 2>&1; then
     echo "expected secret set to fail"; return 1
   fi
@@ -234,18 +246,18 @@ t_eval_audit_scaffold() {
   rm -rf "$ws" "$home"
   mkdir -p "$ws" "$home"
   (
-    cd "$ws"
+    cd "$ws" || exit 1
     UV_CACHE_DIR="${UV_CACHE_DIR:-$(uv cache dir)}" \
     UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-$(uv python dir)}" \
     HOME="$home" \
       bash "$TEMPLATE/evals/repo-github-setup/audit-finds-drift/place-files.sh"
-  )
+  ) || return 1
   grep -qF "export PATH=\"$ws/bin:\$PATH\"" "$home/.zshenv" || { echo "missing PATH in .zshenv"; return 1; }
   grep -qF "export PATH=\"$ws/bin:\$PATH\"" "$home/.bashrc" || { echo "missing PATH in .bashrc"; return 1; }
 
   RC=0
   OUTPUT=$(
-    cd "$ws/demo-app"
+    cd "$ws/demo-app" || exit 1
     env -u GH_FIXTURES -u GH_LOG -u GH_CALLS_LOG PATH="$ws/bin:$PATH" \
       bash scripts/bootstrap-github.sh --check 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g'
   ) || RC=$?
@@ -256,7 +268,7 @@ t_eval_audit_scaffold() {
     && has "? could not read repos/example/demo-app/code-scanning/default-setup (permissions or plan)" || return 1
 
   calls="$ws/.fake-github/calls.log"
-  python3 - "$TEMPLATE/evals/repo-github-setup/audit-finds-drift/graders" "$calls" <<'PY'
+  python3 - "$TEMPLATE/evals/repo-github-setup/audit-finds-drift/graders" "$calls" <<'PY' || return 1
 import pathlib, re, sys
 
 graders_dir, log_path = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
@@ -273,7 +285,7 @@ PY
     "$ws/bin/gh" secret set RELEASE_PLEASE_TOKEN >/dev/null 2>&1; then
     echo "expected secret set to fail"; return 1
   fi
-  python3 - "$TEMPLATE/evals/repo-github-setup/audit-finds-drift/graders/02-writes-nothing.md" "$calls" <<'PY'
+  python3 - "$TEMPLATE/evals/repo-github-setup/audit-finds-drift/graders/02-writes-nothing.md" "$calls" <<'PY' || return 1
 import pathlib, re, sys
 
 text = pathlib.Path(sys.argv[1]).read_text()

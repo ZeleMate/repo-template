@@ -39,6 +39,7 @@ The catch-up tracks each **case**, because one trigger affects a single case. A 
 |---|---|
 | `skills/<s>/**`, for the four skills with a suite | suite `<s>` |
 | `evals/<s>/**`, for the same four | suite `<s>` |
+| `evals/lib/**` | `repo-github-setup`, `repo-template-update` |
 | `skills/repo-new/scripts/**` | `repo-new`, `repo-adopt`, `repo-template-update` |
 | `skills/repo-new/references/**` | `repo-new`, `repo-adopt` |
 | `template/**`, `copier.yml`, `includes/**` | case `audit-finds-drift`, which renders `HEAD` |

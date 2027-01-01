@@ -6,13 +6,13 @@ set -euo pipefail
 
 dst=${1:?usage: seed-eval-drift.sh <dst-dir>}
 dst="${dst%/}"
-[ -n "$dst" ] || { echo "seed-eval-drift.sh: refusing to write to /" >&2; exit 1; }
+[[ -n "$dst" ]] || { echo "seed-eval-drift.sh: refusing to write to /" >&2; exit 1; }
+[[ ! -e "$dst" ]] || { echo "seed-eval-drift.sh: destination already exists: $dst" >&2; exit 1; }
 
 dir="$(cd "$(dirname "$0")" && pwd)"
 recorded="$dir/recorded/compliant"
-[ -d "$recorded" ] || { echo "seed-eval-drift.sh: missing $recorded" >&2; exit 1; }
+[[ -d "$recorded" ]] || { echo "seed-eval-drift.sh: missing $recorded" >&2; exit 1; }
 
-rm -rf "$dst"
 mkdir -p "$(dirname "$dst")"
 cp -R "$recorded" "$dst"
 

@@ -97,28 +97,33 @@ class CopierModel:
         env = self.env(has_previous=previous is not None)
         data = self.base_context(dst_path=dst_path, previous=previous) | answers
         globals_keys = set(env.globals)
-        for name, question in self.config.items():
-            if name.startswith("_"):
-                continue
-            if until is not None and name == until:
+        while True:
+            progressed = False
+            for name, question in self.config.items():
+                if name.startswith("_"):
+                    continue
+                if until is not None and name == until:
+                    break
+                if name in data or "default" not in question:
+                    continue
+                always = question.get("when") is False or question.get("type") == "bool"
+                if not always:
+                    when = question.get("when", True)
+                    if isinstance(when, str):
+                        when_deps = meta.find_undeclared_variables(env.parse(when))
+                        if not (when_deps <= data.keys() | globals_keys):
+                            continue
+                        if not self._eval_when(env, question, data):
+                            continue
+                    raw = question["default"]
+                    if isinstance(raw, str):
+                        deps = meta.find_undeclared_variables(env.parse(raw))
+                        if not (deps <= data.keys() | globals_keys):
+                            continue
+                data[name] = self.eval_default(name, data, env=env)
+                progressed = True
+            if not progressed:
                 break
-            if name in data or "default" not in question:
-                continue
-            always = question.get("when") is False or question.get("type") == "bool"
-            if not always:
-                when = question.get("when", True)
-                if isinstance(when, str):
-                    when_deps = meta.find_undeclared_variables(env.parse(when))
-                    if not (when_deps <= data.keys() | globals_keys):
-                        continue
-                    if not self._eval_when(env, question, data):
-                        continue
-                raw = question["default"]
-                if isinstance(raw, str):
-                    deps = meta.find_undeclared_variables(env.parse(raw))
-                    if not (deps <= data.keys() | globals_keys):
-                        continue
-            data[name] = self.eval_default(name, data, env=env)
         return data
 
     def validate(
