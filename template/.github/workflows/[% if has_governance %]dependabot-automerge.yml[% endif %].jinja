@@ -91,7 +91,7 @@ jobs:
           branch_rules=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE")
           # `gh pr merge --auto` merges immediately if no required status check gates the base branch.
           if ! jq -e '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]? | select(.context == "ci-ok")] | length > 0' <<<"$branch_rules" >/dev/null; then
-            echo "::error::Refusing to auto-merge: branch $BASE has no required status check for ci-ok"
+            echo "::error::Refusing to auto-merge: branch $BASE has no ruleset requiring ci-ok (classic branch protection is not checked; apply the main ruleset with bootstrap-github.sh)"
             exit 1
           fi
           # A setting the token can't see (null) counts as allowed; the rulesets still narrow it.

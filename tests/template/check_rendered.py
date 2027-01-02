@@ -556,8 +556,33 @@ class Rendered(unittest.TestCase):
         self.assertEqual(jobs["metadata"]["permissions"], {"pull-requests": "read"})
         self.assertEqual([s for s in jobs["automerge"]["steps"] if "uses" in s], [])
         self.assertIn("rules/branches/$BASE", text)
-        self.assertIn('gh pr merge --auto "--$method"', text)
+        self.assertIn("updated-dependencies-json", text)
+        self.assertIn("| jq -s .", text)
+        self.assertIn("-gt 250", text)
+        self.assertIn('select(.type == "required_status_checks")', text)
+        self.assertIn('gh pr merge --auto "--$method" --match-head-commit "$HEAD_SHA"', text)
         self.assertNotIn("--squash", text)
+
+    def test_ci_ok_and_release_hardening(self):
+        ci_text = (self.workflows / "ci.yml").read_text()
+        self.assertIn('[ -n "$RESULTS" ] || exit 1', ci_text)
+        self.assertIn('for r in $RESULTS; do [ "$r" = success ] || exit 1; done', ci_text)
+        release = self.workflows / "release.yml"
+        if not self.answers.get("releases"):
+            return
+        rel_text = release.read_text()
+        for lang in self.languages:
+            self.assertIn(f'check_tag "$REL_{lang.upper()}_CREATED"', rel_text)
+        rel_jobs = yaml.safe_load(rel_text)["jobs"]
+        for job_name in ("publish-python", "publish-npm", "publish-go", "publish-release"):
+            if job_name in rel_jobs:
+                dl = [s for s in rel_jobs[job_name]["steps"] if "download-artifact" in s.get("uses", "")]
+                self.assertTrue(dl, job_name)
+                self.assertIn("artifact-ids", dl[0]["with"])
+                self.assertNotIn("name", dl[0]["with"])
+        if "publish-go" in rel_jobs:
+            self.assertIn("sha256sum -c SHA256SUMS", rel_text)
+            self.assertNotIn('gh release upload "$TAG" dist/*', rel_text)
 
 
 def check_awkward(repo: Path, desc: str, author: str) -> int:
