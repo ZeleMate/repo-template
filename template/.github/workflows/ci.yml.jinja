@@ -93,7 +93,8 @@ jobs:
       contents: read
 
   # The merge gate: the single required status check for the ruleset.
-  # Fails if any job failed or was cancelled. repo-lint checks that every job is listed here.
+  # Fails unless every needed job succeeded (a failed, cancelled or skipped job fails the gate).
+  # repo-lint checks that every job is listed here. Keep `local` unconditional (put job-level `if:` inside ci-local.yml).
   ci-ok:
     name: ci-ok
     if: always()

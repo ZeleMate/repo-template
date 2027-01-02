@@ -69,10 +69,12 @@ jobs:
           fi
           # Every commit on the PR must be authored by Dependabot and verified: fetch-metadata checks
           # only the first commit, and GitHub keeps auto-merge on when someone with write access pushes.
-          commits=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits" \
-            --jq 'map({author: (.author.login // ""), verified: (.commit.verification.verified == true)})')
-          if ! jq -e 'type == "array" and length > 0 and all(.[]; .author == "dependabot[bot]" and .verified)' <<<"$commits" >/dev/null 2>&1; then
-            echo "This PR contains commits not authored and verified by dependabot[bot]; leaving for a person."
+          # Slurp across pages (--paginate runs --jq per page), and refuse PRs past the 250-commit API cap.
+          commit_count=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.commits')
+          commits=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" \
+            --jq '.[] | {author: (.author.login // ""), verified: (.commit.verification.verified == true)}' | jq -s .)
+          if [ "$commit_count" -gt 250 ] || ! jq -e --argjson n "$commit_count" 'type == "array" and length == $n and length > 0 and all(.[]; .author == "dependabot[bot]" and .verified)' <<<"$commits" >/dev/null 2>&1; then
+            echo "This PR contains commits not authored and verified by dependabot[bot] (or exceeds 250 commits); leaving for a person."
             gh pr merge --disable-auto "$PR_URL" || true
             exit 0
           fi
