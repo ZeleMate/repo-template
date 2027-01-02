@@ -11,7 +11,7 @@ The plugin root (two levels above this skill's base directory) holds `copier.yml
 
 ## 1. Survey the repo
 
-Work on a fresh branch (`git switch -c chore/adopt-repo-template`); the repo must have a clean working tree so the merge is reviewable as one diff.
+Work on a fresh branch (`git switch -c chore/adopt-repo-template`); the repo must have a clean working tree so the merge is reviewable as one diff. Only run this skill's install, build or test commands on a repository you trust — inspect unfamiliar scripts, `Makefile`s, hooks and build configs before running them.
 
 Collect what the answers depend on, and what will collide:
 
@@ -47,7 +47,7 @@ Draft the answers from the survey (visibility, owner and slug come from GitHub; 
 
 ## 3. Render to a scratch folder
 
-Resolve the template source and tag as in `template-source.md`, write the answers file, then:
+Resolve the template source and tag as in `template-source.md` (confirm `<source>` is the expected upstream template repository and `<tag>` is a release tag before running with `--trust`), write the answers file, then:
 
 ```bash
 uvx --no-build --exclude-newer "7 days" copier@9.19.1 copy --trust --defaults --data-file <answers.yml> --vcs-ref <tag> <source> <scratch>/rendered

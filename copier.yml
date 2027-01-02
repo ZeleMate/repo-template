@@ -21,7 +21,7 @@ project_name:
   type: str
   help: Human-readable project name
   validator: >-
-    [% if not project_name.strip() %]Required[% elif project_name.splitlines() | length > 1 or '\\' in project_name or '"""' in project_name %]Use one line, without backslashes or triple quotes[% endif %]
+    [% if not project_name.strip() %]Required[% elif '\n' in project_name or '\r' in project_name or project_name.splitlines() | length > 1 or '\\' in project_name or '"""' in project_name %]Use one line, without backslashes or triple quotes[% endif %]
 
 project_slug:
   type: str
@@ -38,7 +38,7 @@ repo_name:
   default: >-
     [% set n = project_name.strip() %][% if n and n.isascii() and n.replace('-', '').replace('_', '').replace('.', '').isalnum() %][[ n ]][% else %][[ project_slug ]][% endif %]
   validator: >-
-    [% if not (repo_name.isascii() and repo_name.replace('-', '').replace('_', '').replace('.', '').isalnum()) %]Use letters, digits, dots, dashes and underscores[% endif %]
+    [% if not (repo_name.isascii() and repo_name.replace('-', '').replace('_', '').replace('.', '').isalnum()) or repo_name in ('.', '..') or repo_name.startswith('-') %]Use letters, digits, dots, dashes and underscores[% endif %]
 
 package_name:
   type: str
@@ -52,19 +52,19 @@ description:
   type: str
   help: One-line description
   default: ""
-  validator: "[% if description.splitlines() | length > 1 %]Use one line[% endif %]"
+  validator: "[% if '\n' in description or '\r' in description or description.splitlines() | length > 1 %]Use one line[% endif %]"
 
 author_name:
   type: str
   help: Author name
-  validator: "[% if author_name.splitlines() | length > 1 %]Use one line[% endif %]"
+  validator: "[% if '\n' in author_name or '\r' in author_name or author_name.splitlines() | length > 1 %]Use one line[% endif %]"
 
 author_email:
   type: str
   help: Author email (used in package metadata and SECURITY.md for private repos)
   # Not a full address check: it stops typos, and characters that would need escaping where it is written.
   validator: >-
-    [% if author_email and (author_email.split('@') | length != 2 or author_email.split() | length != 1 or author_email.startswith('@') or author_email.endswith('@') or '"' in author_email or '\\' in author_email or '<' in author_email or '>' in author_email) %]Use a plain address, e.g. ada@example.com[% endif %]
+    [% if author_email and ('\n' in author_email or '\r' in author_email or author_email.splitlines() | length > 1 or author_email != author_email.strip() or author_email.split('@') | length != 2 or author_email.split() | length != 1 or author_email.startswith('@') or author_email.endswith('@') or '"' in author_email or '\\' in author_email or '<' in author_email or '>' in author_email) %]Use a plain address, e.g. ada@example.com[% endif %]
 
 github_owner:
   type: str
@@ -125,6 +125,8 @@ lang_dir:
   default: >-
     {[% for l in languages %]"[[ l ]]": "[[ '.' if l == root_language else l ]]"[% if not loop.last %], [% endif %][% endfor %]}
   when: false
+  validator: >-
+    [% if lang_dir is not mapping or lang_dir.keys() | list | sort != languages | sort %]Computed lang_dir cannot be overridden[% else %][% for k, v in lang_dir.items() if v != ('.' if k == root_language else k) %]Computed lang_dir cannot be overridden[% endfor %][% endif %]
 
 extra_ecosystems:
   type: str
@@ -222,7 +224,7 @@ python_version:
   default: "3.13"
   when: "[[ 'python' in languages ]]"
   validator: >-
-    [% set p = python_version.split('.') %][% if p | length != 2 or p[0] != '3' or not p[1].isdigit() %]Use 3.N, e.g. 3.13[% endif %]
+    [% set p = python_version.split('.') %][% if p | length != 2 or p[0] != '3' or not (p[1].isascii() and p[1].isdigit()) %]Use 3.N, e.g. 3.13[% endif %]
 
 python_max_version:
   type: str
@@ -232,7 +234,7 @@ python_max_version:
   default: ""
   when: "[[ 'python' in languages ]]"
   validator: >-
-    [% if python_max_version %][% set p = python_max_version.split('.') %][% if p | length != 2 or p[0] != '3' or not p[1].isdigit() %]Use 3.N, e.g. 3.13, or leave empty[% elif p[1] | int < python_version.split('.')[1] | int %]Must not be older than the minimum ([[ python_version ]])[% endif %][% endif %]
+    [% if python_max_version %][% set p = python_max_version.split('.') %][% if p | length != 2 or p[0] != '3' or not (p[1].isascii() and p[1].isdigit()) %]Use 3.N, e.g. 3.13, or leave empty[% elif p[1] | int < python_version.split('.')[1] | int %]Must not be older than the minimum ([[ python_version ]])[% endif %][% endif %]
 
 python_type_checker:
   type: str
@@ -279,7 +281,7 @@ go_version:
   default: "1.26"
   when: "[[ 'go' in languages ]]"
   validator: >-
-    [% set p = go_version.split('.') %][% if p | length != 2 or p[0] != '1' or not p[1].isdigit() %]Use 1.N, e.g. 1.26[% endif %]
+    [% set p = go_version.split('.') %][% if p | length != 2 or p[0] != '1' or not (p[1].isascii() and p[1].isdigit()) %]Use 1.N, e.g. 1.26[% endif %]
 
 go_module:
   type: str
@@ -289,25 +291,29 @@ go_module:
   default: "github.com/[[ github_owner ]]/[[ repo_name ]][% if lang_dir.go != '.' %]/[[ lang_dir.go ]][% endif %]"
   when: "[[ 'go' in languages ]]"
   validator: >-
-    [% if not (go_module.isascii() and go_module.replace('/', '').replace('.', '').replace('-', '').replace('_', '').replace('~', '').isalnum()) or '.' not in go_module.split('/')[0] %]Use a module path like github.com/owner/repo: no spaces, and a host with a dot first[% endif %]
+    [% if not (go_module.isascii() and go_module.replace('/', '').replace('.', '').replace('-', '').replace('_', '').replace('~', '').isalnum()) or '.' not in go_module.split('/')[0] or go_module.startswith('-') %]Use a module path like github.com/owner/repo: no spaces, and a host with a dot first[% endif %]
 
 # ---------------------------------------------------------------- computed (not asked)
 baseline:
   type: bool
   default: "[[ languages | length == 0 ]]"
   when: false
+  validator: "[% if baseline != (languages | length == 0) %]Computed baseline cannot be overridden[% endif %]"
 is_public:
   type: bool
   default: "[[ visibility == 'public' ]]"
   when: false
+  validator: "[% if is_public != (visibility == 'public') %]Computed is_public cannot be overridden[% endif %]"
 has_governance:
   type: bool
   default: "[[ visibility == 'public' or github_plan == 'pro' ]]"
   when: false
+  validator: "[% if has_governance != (visibility == 'public' or github_plan == 'pro') %]Computed has_governance cannot be overridden[% endif %]"
 is_oss:
   type: bool
   default: "[[ license != 'Proprietary' ]]"
   when: false
+  validator: "[% if is_oss != (license != 'Proprietary') %]Computed is_oss cannot be overridden[% endif %]"
 
 # Written once, and then the repo's own: the local CI workflow (ADR 0002) and the docs every repo rewrites
 # (ADR 0013). A later change to one of these reaches new repos only, so a rule that every repo has to get
