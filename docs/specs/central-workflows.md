@@ -187,7 +187,7 @@ Two repos were adopted at template v0.3.0 and updated to v0.4.2: `forge-lab` and
 4. Add the copied automerge workflow, and the deliberate-skip comment in `claude-review.yml`. **Done.**
 5. Trim `.github/tools` to `copier`. **Done.**
 6. Add the pin-moving script and the one-SHA template check under `scripts/`. **Done:** `bump-central-pin.sh` and `check-central-pins.sh`; `test-template.sh` runs the check.
-7. Generate a test repo, and confirm the merge gate goes green on a normal PR and on a Dependabot PR, and that `job.workflow_sha` matches the pin. **Partly done**, in the private repo `ZeleMate/template-smoke-test` (Python and TypeScript):
+7. Generate a test repo, and confirm the merge gate goes green on a normal PR and on a Dependabot PR, and that `job.workflow_sha` matches the pin. **Partly done**, in a private smoke-test repo (Python and TypeScript):
    - The merge gate is green on a push and on a normal PR, with changed-line coverage running in both languages.
    - `job.workflow_sha` equals the pin: the self-checkout fetched `95244ca`, the SHA in the caller.
    - **Not covered:** a Dependabot PR and the automerge workflow (the test repo is private on Free, which gets no automerge workflow). _Added later (2026-12-22): `rust.yml` called from another repo (root layout, cross-repo self-checkout, and 90% changed-line coverage) was live-checked on `ZeleMate/rust-cov-live-check` ahead of central `v2.0.0`._

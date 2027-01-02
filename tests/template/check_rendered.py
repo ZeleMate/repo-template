@@ -267,6 +267,7 @@ class Rendered(unittest.TestCase):
         # `gh issue view --json authorAssociation` fails: gh has that field for comments only.
         rules = (self.repo / "docs/agent-rules.md").read_text()
         self.assertIn("association: .author_association", rules)
+        self.assertIn("issues/N/comments", rules)
         self.assertNotIn("--json author,authorAssociation", rules)
 
     def test_agent_commands_match_the_verifier(self):
@@ -558,6 +559,12 @@ class Rendered(unittest.TestCase):
         self.assertIn("rules/branches/$BASE", text)
         self.assertIn('gh pr merge --auto "--$method"', text)
         self.assertNotIn("--squash", text)
+
+    def test_claude_settings_denies_envrc(self):
+        settings = json.loads((self.repo / ".claude/settings.json").read_text())
+        deny = settings["permissions"]["deny"]
+        self.assertIn("Read(./.envrc)", deny)
+        self.assertIn("Read(./**/.envrc)", deny)
 
 
 def check_awkward(repo: Path, desc: str, author: str) -> int:

@@ -62,7 +62,7 @@
 [% if ns.applies %][% set _ = checks.append(c) %][% endif %]
 [% endfor %]
 [% set entry = dict(p) %]
-[% set _ = entry.update({"id": id, "dir": lang_dir[id], "checks": checks}) %]
+[% set _ = entry.update({"id": id, "dir": "." if lang_dir.get(id) == "." else id, "checks": checks}) %]
 [% set _ = managed.update({id: entry}) %]
 [% endif %]
 [% endfor %]

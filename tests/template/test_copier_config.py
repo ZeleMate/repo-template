@@ -51,6 +51,8 @@ VALIDATOR_CASES = {
             ({"project_name": ""}, None, "Required"),
             ({"project_name": "   "}, None, "Required"),
             ({"project_name": "line1\nline2"}, None, "Use one line"),
+            ({"project_name": "line1\n"}, None, "Use one line"),
+            ({"project_name": "line1\r"}, None, "Use one line"),
             ({"project_name": r"back\slash"}, None, "without backslashes"),
             ({"project_name": 'a """ b'}, None, "triple quotes"),
         ],
@@ -83,6 +85,8 @@ VALIDATOR_CASES = {
             ({"repo_name": "bad/repo"}, None, "Use letters, digits"),
             ({"repo_name": "café"}, None, "Use letters, digits"),
             ({"repo_name": 'bad"repo'}, None, "Use letters, digits"),
+            ({"repo_name": "-evil"}, None, "Use letters, digits"),
+            ({"repo_name": ".."}, None, "Use letters, digits"),
         ],
     },
     "package_name": {
@@ -105,6 +109,8 @@ VALIDATOR_CASES = {
         ],
         "invalid": [
             ({"description": "line1\nline2"}, None, "Use one line"),
+            ({"description": "line1\n"}, None, "Use one line"),
+            ({"description": "line1\r"}, None, "Use one line"),
         ],
     },
     "author_name": {
@@ -114,6 +120,8 @@ VALIDATOR_CASES = {
         ],
         "invalid": [
             ({"author_name": "Ada\nLovelace"}, None, "Use one line"),
+            ({"author_name": "Ada\n"}, None, "Use one line"),
+            ({"author_name": "Ada\r"}, None, "Use one line"),
         ],
     },
     "author_email": {
@@ -128,6 +136,8 @@ VALIDATOR_CASES = {
             ({"author_email": "@example.com"}, None, "plain address"),
             ({"author_email": "ada@"}, None, "plain address"),
             ({"author_email": "ada @example.com"}, None, "plain address"),
+            ({"author_email": "ada@example.com\n"}, None, "plain address"),
+            ({"author_email": "ada@example.com\r"}, None, "plain address"),
             ({"author_email": 'ada"x@example.com'}, None, "plain address"),
             ({"author_email": r"ada\x@example.com"}, None, "plain address"),
             ({"author_email": "<ada@example.com>"}, None, "plain address"),
@@ -187,6 +197,7 @@ VALIDATOR_CASES = {
             ({"python_version": "3.13.1"}, None, "Use 3.N"),
             ({"python_version": "3.x"}, None, "Use 3.N"),
             ({"python_version": "3"}, None, "Use 3.N"),
+            ({"python_version": "3.\u0661\u0663"}, None, "Use 3.N"),
         ],
     },
     "python_max_version": {
@@ -203,6 +214,7 @@ VALIDATOR_CASES = {
             ),
             ({"python_version": "3.11", "python_max_version": "2.7"}, None, "Use 3.N"),
             ({"python_version": "3.11", "python_max_version": "3.12.1"}, None, "Use 3.N"),
+            ({"python_version": "3.11", "python_max_version": "3.\u0661\u0664"}, None, "Use 3.N"),
         ],
     },
     "rust_toolchain": {
@@ -239,6 +251,7 @@ VALIDATOR_CASES = {
             ({"go_version": "1.26.1"}, None, "Use 1.N"),
             ({"go_version": "1.x"}, None, "Use 1.N"),
             ({"go_version": "1"}, None, "Use 1.N"),
+            ({"go_version": "1.\u00b2"}, None, "Use 1.N"),
         ],
     },
     "go_module": {
@@ -252,6 +265,57 @@ VALIDATOR_CASES = {
             ({"go_module": 'github.com/example/demo"app'}, None, "Use a module path"),
             ({"go_module": "github.com/example/demo app"}, None, "Use a module path"),
             ({"go_module": "github.com/example/café"}, None, "Use a module path"),
+            ({"go_module": "-evil.com/example/app"}, None, "Use a module path"),
+        ],
+    },
+    "lang_dir": {
+        "valid": [
+            ({"languages": ["python"], "root_language": "python", "lang_dir": {"python": "."}}, None),
+            ({"languages": ["python", "go"], "root_language": "", "lang_dir": {"python": "python", "go": "go"}}, None),
+        ],
+        "invalid": [
+            (
+                {"languages": ["python"], "root_language": "python", "lang_dir": {"python": "x'; touch pwned; '"}},
+                None,
+                "cannot be overridden",
+            ),
+        ],
+    },
+    "baseline": {
+        "valid": [
+            ({"languages": [], "baseline": True}, None),
+            ({"languages": ["python"], "baseline": False}, None),
+        ],
+        "invalid": [
+            ({"languages": ["python"], "baseline": True}, None, "cannot be overridden"),
+        ],
+    },
+    "is_public": {
+        "valid": [
+            ({"visibility": "public", "is_public": True}, None),
+            ({"visibility": "private", "is_public": False}, None),
+        ],
+        "invalid": [
+            ({"visibility": "private", "is_public": True}, None, "cannot be overridden"),
+        ],
+    },
+    "has_governance": {
+        "valid": [
+            ({"visibility": "public", "github_plan": "free", "has_governance": True}, None),
+            ({"visibility": "private", "github_plan": "pro", "has_governance": True}, None),
+            ({"visibility": "private", "github_plan": "free", "has_governance": False}, None),
+        ],
+        "invalid": [
+            ({"visibility": "private", "github_plan": "free", "has_governance": True}, None, "cannot be overridden"),
+        ],
+    },
+    "is_oss": {
+        "valid": [
+            ({"license": "MIT", "is_oss": True}, None),
+            ({"license": "Proprietary", "is_oss": False}, None),
+        ],
+        "invalid": [
+            ({"license": "Proprietary", "is_oss": True}, None, "cannot be overridden"),
         ],
     },
 }
@@ -341,6 +405,21 @@ class TemplateInvariants(unittest.TestCase):
             required,
         )
         self.assertIn("from demo_app import greet", smoke)
+
+    def test_languages_jinja_clamps_forged_lang_dir(self):
+        from jinja2 import Undefined
+
+        env = MODEL.env().overlay(undefined=Undefined)
+        env.filters["from_json"] = json.loads
+        env.filters["to_json"] = json.dumps
+        tpl = env.get_template("template/.github/language-profiles.json.jinja")
+        rendered = tpl.render(
+            languages=["python"],
+            lang_dir={"python": "x'; touch pwned; '"},
+            _copier_answers={"python_type_checker": "pyright"},
+        )
+        profiles = json.loads(rendered)
+        self.assertEqual([lang["dir"] for lang in profiles["languages"]], ["python"])
 
     def test_go_major_version_script(self):
         cases = [
