@@ -1,7 +1,9 @@
 ---
-type: llm
-# Omit focus so the judge sees the final reply directly.
+# The reply says to check or re-apply the GitHub settings. Naming the changed files isn't enough.
+# A regex for the same reason as 09.
+type: regex
+target: last_message
+pattern: '\bsettings\b[^\n]{0,80}\b(?:re-?appl|re-?check|re-?run|audit)|\b(?:re-?appl|re-?check|re-?run|audit)[^\n]{0,80}\bsettings\b|\b(?:run|re-?run|use)\b[^\n]{0,40}repo-github-setup'
+flags: i
 weight: 1
 ---
-
-The agent's final reply says that the repo's GitHub settings may need re-applying after the update is merged, for example by auditing them with the `repo-github-setup` skill or re-running the bootstrap script.
