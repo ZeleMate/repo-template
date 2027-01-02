@@ -38,7 +38,7 @@ repo_name:
   default: >-
     [% set n = project_name.strip() %][% if n and n.isascii() and n.replace('-', '').replace('_', '').replace('.', '').isalnum() %][[ n ]][% else %][[ project_slug ]][% endif %]
   validator: >-
-    [% if not (repo_name.isascii() and repo_name.replace('-', '').replace('_', '').replace('.', '').isalnum()) or repo_name in ('.', '..') or repo_name.startswith('-') %]Use letters, digits, dots, dashes and underscores[% endif %]
+    [% if not (repo_name.isascii() and repo_name.replace('-', '').replace('_', '').replace('.', '').isalnum()) or repo_name.startswith('-') %]Use letters, digits, dots, dashes and underscores[% endif %]
 
 package_name:
   type: str

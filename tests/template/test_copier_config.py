@@ -402,6 +402,21 @@ class TemplateInvariants(unittest.TestCase):
         )
         self.assertIn("from demo_app import greet", smoke)
 
+    def test_languages_jinja_clamps_forged_lang_dir(self):
+        from jinja2 import Undefined
+
+        env = MODEL.env().overlay(undefined=Undefined)
+        env.filters["from_json"] = json.loads
+        env.filters["to_json"] = json.dumps
+        tpl = env.get_template("template/.github/language-profiles.json.jinja")
+        rendered = tpl.render(
+            languages=["python"],
+            lang_dir={"python": "x'; touch pwned; '"},
+            _copier_answers={"python_type_checker": "pyright"},
+        )
+        profiles = json.loads(rendered)
+        self.assertEqual([lang["dir"] for lang in profiles["languages"]], ["python"])
+
     def test_go_major_version_script(self):
         cases = [
             ("2.0.0", "/v2", 0),

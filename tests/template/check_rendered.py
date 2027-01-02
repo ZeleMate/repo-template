@@ -560,6 +560,12 @@ class Rendered(unittest.TestCase):
         self.assertIn('gh pr merge --auto "--$method"', text)
         self.assertNotIn("--squash", text)
 
+    def test_claude_settings_denies_envrc(self):
+        settings = json.loads((self.repo / ".claude/settings.json").read_text())
+        deny = settings["permissions"]["deny"]
+        self.assertIn("Read(./.envrc)", deny)
+        self.assertIn("Read(./**/.envrc)", deny)
+
 
 def check_awkward(repo: Path, desc: str, author: str) -> int:
     """Confirm that awkward free-text answers arrive intact in every target format."""
