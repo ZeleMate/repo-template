@@ -14,7 +14,7 @@ The template renders the GitHub settings a repo needs into `.github/settings-req
 
 ## Consequences
 
-- **Drift means a difference from the baseline.** Entries with a method are applied by bootstrap (except already-compliant environments and CodeQL `extended`, which re-runs leave alone); check-only entries (such as visibility, default branch, and extra deployment policies) are fixed by hand.
+- **Drift means a difference from the settings requirements.** Entries with a method are applied by bootstrap (except already-compliant environments and CodeQL `extended`, which re-runs leave alone); check-only entries (such as visibility, default branch, and extra deployment policies) are fixed by hand.
 - **One comparison, `covers`:** objects by key, recursively; non-empty wanted arrays by "every wanted element is covered by some element", and an empty wanted array `[]` by "must be empty" (so added `bypass_actors` or `exclude` refs cannot slip past); scalars by equality. An HTTP 404 is drift ("missing"); any other failed read, or a key absent from GitHub's answer, is `?`.
 - **Bootstrap no longer writes `allowed_actions: all`.** It overwrote the stricter allowlists the audit accepts (#31). The check still requires a `selected` allowlist to allow what the workflows call. `PUT actions/permissions` leaves out-of-body fields as they are, so a repo keeps its `selected` allowlist and its patterns. This was checked live on 2026-11-23 on a private throwaway repo. The same holds for `sha_pinning_required`.
 - **The GitHub port is two functions** in the script, `gh_read` and `gh_write`, the only callers of `gh api`. Tests put a fake `gh` on `PATH` that serves recorded API responses (`scripts/test-github-settings.sh`); dry-run is the third adapter for writes.

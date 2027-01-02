@@ -28,9 +28,11 @@ case "$file" in
     case "$(basename "$file")" in
       .prettierrc|.prettierrc.*|prettier.config.*) exit 0 ;;
     esac
+    [ -L "$file" ] && exit 0
     root_real=$(cd "$root" 2>/dev/null && pwd -P) || exit 0
     ts_dir="$root_real/[[ lang_dir.typescript ]]"
     file_dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P) || exit 0
+    file_logical_dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -L) || exit 0
     has_prettier_cfg() {
       local d=$1 p
       for p in "$d"/.prettierrc "$d"/.prettierrc.* "$d"/prettier.config.* "$d"/package.yaml; do
@@ -43,17 +45,22 @@ case "$file" in
       fi
       return 1
     }
-    dir="$file_dir"
-    while :; do
-      has_prettier_cfg "$dir" && exit 0
-      [ "$dir" = "$root_real" ] || [ "$dir" = "/" ] && break
-      parent=$(dirname "$dir")
-      [ "$parent" = "$dir" ] && break
-      dir="$parent"
-    done
+    walk_parents_for_cfg() {
+      local dir=$1 parent
+      while :; do
+        has_prettier_cfg "$dir" && return 0
+        [ "$dir" = "$root_real" ] || [ "$dir" = "/" ] && break
+        parent=$(dirname "$dir")
+        [ "$parent" = "$dir" ] && break
+        dir="$parent"
+      done
+      return 1
+    }
+    walk_parents_for_cfg "$file_dir" && exit 0
+    [ "$file_logical_dir" != "$file_dir" ] && walk_parents_for_cfg "$file_logical_dir" && exit 0
     has_prettier_cfg "$root_real" && exit 0
     has_prettier_cfg "$ts_dir" && exit 0
-    pnpm --dir "$ts_dir" exec prettier --write --log-level silent -- "$file" >/dev/null 2>&1
+    pnpm --dir "$ts_dir" exec prettier --write --log-level silent -- "$file_dir/$(basename "$file")" >/dev/null 2>&1
     ;;
 [% endif %]
 [% if 'rust' in languages %]
