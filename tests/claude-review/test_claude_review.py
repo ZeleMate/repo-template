@@ -31,6 +31,7 @@ def script(step, workflow=WORKFLOW):
 
 
 SPLIT = script("Split the diff into readable parts")
+POST = script("Post the summary")
 CHECK = script("Check that the review is complete")
 
 
@@ -101,6 +102,9 @@ class Copies(unittest.TestCase):
         ours, theirs = (re.search(r"claude_args: \|\n((?: {12}.*\n)+)", f.read_text(encoding="utf-8"))[1]
                         for f in (WORKFLOW, TEMPLATE))
         self.assertEqual(ours, theirs)
+        our_uses, their_uses = (re.findall(r"^\s*uses:\s*(.+)$", f.read_text(encoding="utf-8"), re.M)
+                                for f in (WORKFLOW, TEMPLATE))
+        self.assertEqual(our_uses, their_uses)
 
     def test_claude_reads_the_workspace_only(self):
         # A bare Read, Glob or Grep allows the whole disk, and what Claude reads can end up in a comment.
@@ -184,6 +188,61 @@ class Check(ReviewTest):
 
     def test_no_session_log_fails(self):
         self.assert_fails(None, "stopped before Claude started")
+
+
+class Post(ReviewTest):
+    BASE = "1" * 40
+    HEAD = "2" * 40
+    MERGE_BASE = "3" * 40
+
+    def post(self, comment, current_shas=None, binary_files=None):
+        if comment is not None:
+            (self.dir / ".review" / "comment.md").write_text(comment, encoding="utf-8")
+        if binary_files is not None:
+            (self.dir / ".review" / "binary-files.txt").write_text("\n".join(binary_files) + "\n", encoding="utf-8")
+        posted = self.dir / "posted.md"
+        bin_dir = self.dir / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        gh = bin_dir / "gh"
+        shas = current_shas if current_shas is not None else f"{self.BASE} {self.HEAD}"
+        gh.write_text(
+            "#!/bin/sh\n"
+            f'if [ "$1" = api ]; then printf "%s\\n" "{shas}"; exit 0; fi\n'
+            'while [ $# -gt 0 ]; do\n'
+            '  if [ "$1" = --body-file ]; then cp "$2" "' + str(posted) + '"; exit 0; fi\n'
+            '  shift\n'
+            'done\n'
+            'exit 1\n'
+        )
+        gh.chmod(0o755)
+        done = self.run_script(
+            POST, PATH=f"{bin_dir}:{os.environ['PATH']}", RUNNER_TEMP=str(self.dir),
+            GITHUB_REPOSITORY="example/demo", PR="7", BASE=self.BASE, HEAD=self.HEAD, MERGE_BASE=self.MERGE_BASE,
+        )
+        body = posted.read_text(encoding="utf-8") if posted.exists() else None
+        return done.returncode, done.stdout + done.stderr, body
+
+    def test_binds_commits_sanitises_and_lists_binary_files(self):
+        raw = "Read 1 of 1.\n<!-- hidden -->\n<img src=https://evil.test/x>\n![x](https://evil.test/y)\n\u200b\u202eok"
+        code, out, body = self.post(raw, binary_files=["deploy.sh"])
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"Reviewed `{self.MERGE_BASE[:12]}..{self.HEAD[:12]}` (head `{self.HEAD}`).", body)
+        self.assertNotIn("hidden", body)
+        self.assertNotIn("evil.test", body)
+        self.assertNotIn("\u200b", body)
+        self.assertNotIn("\u202e", body)
+        self.assertIn("Binary files not shown in text diff parts: `deploy.sh`", body)
+
+    def test_fails_when_head_or_base_moved(self):
+        code, out, body = self.post("No findings.", current_shas=f"{self.BASE} {'9' * 40}")
+        self.assertEqual(code, 1, out)
+        self.assertIn("PR changed during review", out)
+        self.assertIsNone(body)
+
+    def test_does_not_post_comment_that_sanitises_to_empty(self):
+        code, out, body = self.post("<!-- only hidden -->\u200b")
+        self.assertEqual(code, 0, out)
+        self.assertIsNone(body)
 
 
 if __name__ == "__main__":
