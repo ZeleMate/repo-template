@@ -157,12 +157,36 @@ t_unreadable() {
     repos/example/demo-app/actions/permissions/workflow 403 \
     repos/example/demo-app/actions/secrets 403)
   gh_run "$gh" "$OUT/pub" --check
-  rc_is 0 && drift_count 0 && has "NO DRIFT" \
+  rc_is 0 && drift_count 0 && has "NO DRIFT in what could be read (3 setting(s) unreadable)" \
     && has "? security_and_analysis: not in GitHub's answer" \
     && has "? could not read repos/example/demo-app/actions/permissions/workflow (permissions or plan)" \
     && has "? cannot list secrets (needs admin)"
 }
 check "what GitHub won't show is ?, not drift" t_unreadable
+
+t_weakened_by_addition() {
+  local gh; gh=$(state weakened \
+    repos/example/demo-app '.default_branch = "master"' \
+    repos/example/demo-app/rulesets/4101 '.bypass_actors = [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}] | .conditions.ref_name.exclude = ["refs/heads/main"]' \
+    repos/example/demo-app/rulesets/4102 '.bypass_actors = [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]' \
+    repos/example/demo-app/environments/release/deployment-branch-policies '.total_count = 2 | .branch_policies += [{"id": 7102, "name": "*", "type": "branch"}]')
+  gh_run "$gh" "$OUT/pub" --check
+  rc_is 1 && drift_count 5 && has "DRIFT FOUND" \
+    && has "DRIFT default_branch = master (want main)" \
+    && has "DRIFT bypass_actors =" \
+    && has "DRIFT conditions.ref_name.exclude =" \
+    && has "DRIFT total_count = 2 (want 1)"
+}
+check "added bypass actors, excluded refs, extra deployment policies and renamed default branch are caught as drift" t_weakened_by_addition
+
+t_stricter_codeql() {
+  local gh; gh=$(state codeql-extended repos/example/demo-app/code-scanning/default-setup '.query_suite = "extended"')
+  gh_run "$gh" "$OUT/pub" --check
+  rc_is 0 && drift_count 0 && has "NO DRIFT" || return 1
+  gh_run "$gh" "$OUT/pub"
+  rc_is 0 && ! grep -q 'code-scanning/default-setup' "$LOG"
+}
+check "CodeQL extended suite passes the audit and is not downgraded on re-run" t_stricter_codeql
 
 t_waivers() {
   local gh; gh=$(state waivers \
@@ -340,6 +364,7 @@ check "--check owner/repo checks another name" t_other_repo
 echo "==> apply"
 t_apply_fresh() {
   local gh; gh=$(state fresh repos/example/demo-app/rulesets '[]' \
+    repos/example/demo-app/code-scanning/default-setup '.state = "not-configured"' \
     repos/example/demo-app/environments/release 404 repos/example/demo-app/environments/release/deployment-branch-policies 404)
   rm -f "$gh/repos/example/demo-app.json" # the repo doesn't exist yet
   gh_run "$gh" "$OUT/pub"
@@ -350,9 +375,9 @@ check "fresh repo: creates it, then writes every setting once, ruleset by POST, 
 
 t_apply_rerun() {
   gh_run "$RECORDED" "$OUT/pub"
-  rc_is 0 && writes_are "$(expected_writes "$OUT/pub" '.key')" && has "✓ already set"
+  rc_is 0 && writes_are "$(expected_writes "$OUT/pub" '.key or (.endpoint | test("/(environments/|code-scanning/default-setup$)"))')" && has "✓ already set"
 }
-check "re-run on a compliant repo: the ruleset and branch policy are left alone" t_apply_rerun
+check "re-run on a compliant repo: rulesets, branch policy, release environment and CodeQL are left alone" t_apply_rerun
 
 t_collection_unknown() {
   local gh ep="repos/example/demo-app/rulesets"
@@ -360,7 +385,7 @@ t_collection_unknown() {
   gh_run "$gh" "$OUT/pub" --check
   rc_is 0 && drift_count 0 && has "? could not read $ep" || return 1
   gh_run "$gh" "$OUT/pub"
-  rc_is 0 && has "Skipped: could not read $ep" && writes_are "$(expected_writes "$OUT/pub" '.key')"
+  rc_is 0 && has "Skipped: could not read $ep" && writes_are "$(expected_writes "$OUT/pub" '.key or (.endpoint | test("/(environments/|code-scanning/default-setup$)"))')"
 }
 check "denied collection access cannot trigger a duplicate POST" t_collection_unknown 403
 check "a response with missing ids is unreadable" t_collection_unknown 'del(.[0].id)'
@@ -370,7 +395,7 @@ t_unconfirmed_item() {
   local gh ep="repos/example/demo-app/rulesets/4101"
   gh=$(state unconfirmed-item "$ep" "$1")
   gh_run "$gh" "$OUT/pub"
-  rc_is 0 && has "Skipped: could not confirm" && has "at $ep" && writes_are "$(expected_writes "$OUT/pub" '.key')"
+  rc_is 0 && has "Skipped: could not confirm" && has "at $ep" && writes_are "$(expected_writes "$OUT/pub" '.key or (.endpoint | test("/(environments/|code-scanning/default-setup$)"))')"
 }
 check "an empty item response cannot trigger a PUT" t_unconfirmed_item 'null'
 check "a renamed ruleset is left alone" t_unconfirmed_item '.name = "renamed"'

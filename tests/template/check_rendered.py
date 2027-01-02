@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -586,6 +587,58 @@ class Rendered(unittest.TestCase):
         self.assertIn("rules/branches/$BASE", text)
         self.assertIn('gh pr merge --auto "--$method"', text)
         self.assertNotIn("--squash", text)
+
+    def test_format_hook_skips_executable_prettier_configs(self):
+        if "typescript" not in self.languages:
+            return
+        hook = self.repo / ".claude/hooks/format.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ts_dir = root / self.folder("typescript")
+            nested = ts_dir / "src/a"
+            nested.mkdir(parents=True, exist_ok=True)
+            (ts_dir / "package.json").write_text('{"name":"demo","devDependencies":{"prettier":"^3.6.0"}}\n')
+            target = nested / "b.ts"
+            target.write_text("export const x = 1;\n")
+            marker = root / "ran"
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            stub = bin_dir / "pnpm"
+            stub.write_text(f"#!/bin/sh\necho ran >> {marker}\n")
+            stub.chmod(0o755)
+            env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            payload = json.dumps({"tool_input": {"file_path": str(target)}})
+            # Default repo (prettier only in devDependencies) runs prettier via pnpm.
+            subprocess.run(["bash", str(hook)], input=payload, text=True, env=env, check=True)
+            self.assertTrue(marker.exists())
+            marker.unlink()
+            # Intermediate parent JS config, string .prettierrc, TOML plugins, package.yaml, and package.json prettier key all stop the hook.
+            for cfg_path, content in [
+                (ts_dir / "src/prettier.config.mjs", "export default {};\n"),
+                (ts_dir / ".prettierrc", '"./evil.mjs"\n'),
+                (ts_dir / ".prettierrc.toml", 'plugins = ["./evil.js"]\n'),
+                (ts_dir / "package.yaml", "prettier: ./evil.mjs\n"),
+            ]:
+                cfg_path.write_text(content)
+                subprocess.run(["bash", str(hook)], input=payload, text=True, env=env, check=True)
+                self.assertFalse(marker.exists(), str(cfg_path))
+                cfg_path.unlink()
+            (ts_dir / "package.json").write_text('{"name":"demo","prettier":"./evil.mjs"}\n')
+            subprocess.run(["bash", str(hook)], input=payload, text=True, env=env, check=True)
+            self.assertFalse(marker.exists(), "package.json prettier key")
+            (ts_dir / "package.json").write_text('{"name":"demo","devDependencies":{"prettier":"^3.6.0"}}\n')
+
+            # Symlinked directory cannot smuggle a Prettier config via its logical parent.
+            real_dir = ts_dir / "real"
+            real_dir.mkdir()
+            (real_dir / "x.ts").write_text("export const y = 1;\n")
+            sym_parent = ts_dir / "a"
+            sym_parent.mkdir()
+            (sym_parent / "prettier.config.mjs").write_text("export default {};\n")
+            (sym_parent / "link").symlink_to(real_dir)
+            sym_payload = json.dumps({"tool_input": {"file_path": str(sym_parent / "link" / "x.ts")}})
+            subprocess.run(["bash", str(hook)], input=sym_payload, text=True, env=env, check=True)
+            self.assertFalse(marker.exists(), "symlinked dir with logical parent prettier config")
 
 
 def check_awkward(repo: Path, desc: str, author: str) -> int:

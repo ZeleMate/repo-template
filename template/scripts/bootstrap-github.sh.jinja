@@ -39,10 +39,12 @@ if [ "$MODE" != dry-run ]; then
 fi
 
 drift=0
-say()     { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-ok()      { printf '\033[32m  ✓ %s\033[0m\n' "$*"; }
-warn()    { printf '\033[33m  ! %s\033[0m\n' "$*"; }
-unknown() { printf '\033[33m  ? %s\033[0m\n' "$*"; }
+unreadable=0
+say()        { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+ok()         { printf '\033[32m  ✓ %s\033[0m\n' "$*"; }
+warn()       { printf '\033[33m  ! %s\033[0m\n' "$*"; }
+note()       { printf '\033[33m  ? %s\033[0m\n' "$*"; }
+unknown()    { printf '\033[33m  ? %s\033[0m\n' "$*"; unreadable=$((unreadable + 1)); }
 # A requirement that isn't met: drift for the check, a warning for bootstrap.
 unmet()   { if [ "$MODE" = check ]; then printf '\033[31m  DRIFT %s\033[0m\n' "$*"; drift=1; else warn "$*"; fi; }
 
@@ -153,6 +155,16 @@ apply_entry() {
       if covers "$GH_BODY" "$body"; then ok "already set"; return 0; fi
       method=PUT
     fi
+  elif [ "$MODE" != dry-run ] && [ -n "$body" ]; then
+    # Avoid replacing an already-compliant environment (omitted fields such as reviewers) or
+    # downgrading a stricter CodeQL suite (e.g. extended -> default) on re-run.
+    case "$ep" in
+      */environments/*|*/code-scanning/default-setup)
+        gh_read "$ep"
+        if [ "$GH_STATUS" = ok ] && covers "$GH_BODY" "$(jq -c '.expect // .body' <<<"$e")"; then
+          ok "already set"; return 0
+        fi ;;
+    esac
   fi
   gh_write "$method" "$ep" "$body" "$file"
 }
@@ -160,8 +172,8 @@ apply_entry() {
 check_entry() {
   local e=$1 name ep reason when wep wexp key kind text expect
   name=$(field "$e" name); ep=$(field "$e" endpoint); reason=$(field "$e" unavailable)
-  if [ -n "$reason" ]; then say "$name"; unknown "unavailable: $reason"; return 0; fi
-  if [ -z "$ep" ]; then say "$name"; unknown "the API can't show this: confirm by hand"; return 0; fi
+  if [ -n "$reason" ]; then say "$name"; note "unavailable: $reason"; return 0; fi
+  if [ -z "$ep" ]; then say "$name"; note "the API can't show this: confirm by hand"; return 0; fi
   when=$(field "$e" when)
   if [ -n "$when" ]; then
     jq -r 'to_entries[] | [.key, (.value | tojson)] | @tsv' <<<"$when" >"$CACHE/when"
@@ -284,7 +296,10 @@ if [ "$MODE" = check ]; then
   while IFS= read -r -u 3 entry; do check_entry "$entry"; done 3<"$CACHE/settings"
   secrets_step
   echo
-  if [ "$drift" = 0 ]; then echo "NO DRIFT"; exit 0; fi
+  if [ "$drift" = 0 ] && [ "$unreadable" = 0 ]; then echo "NO DRIFT"; exit 0; fi
+  # ADR 0005: unreadable settings (permissions or plan) are `?`, not drift, so exit 0 is kept,
+  # while making the partial coverage explicit instead of printing an unqualified NO DRIFT.
+  if [ "$drift" = 0 ]; then echo "NO DRIFT in what could be read ($unreadable setting(s) unreadable)"; exit 0; fi
   echo "DRIFT FOUND: re-run ./scripts/bootstrap-github.sh (dry run first; it is idempotent) or fix the items above"
   exit 1
 fi

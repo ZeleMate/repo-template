@@ -5,7 +5,7 @@ def covers($w):
   if ($w | type) == "object" then
     type == "object" and (. as $g | all($w | to_entries[]; . as $e | $g | has($e.key) and (.[$e.key] | covers($e.value))))
   elif ($w | type) == "array" then
-    type == "array" and (. as $g | all($w[]; . as $x | any($g[]; covers($x))))
+    type == "array" and (if ($w | length) == 0 then length == 0 else . as $g | all($w[]; . as $x | any($g[]; covers($x))) end)
   else . == $w end;
 def misses($w; $p):
   if ($w | type) == "object" then
@@ -16,6 +16,8 @@ def misses($w; $p):
     end
   elif ($w | type) == "array" then
     if type != "array" then "drift\t\($p) = \(show) (want \($w | show))"
+    elif ($w | length) == 0 then
+      if length == 0 then empty else "drift\t\($p) = \(show) (want [])" end
     else . as $g | $w[] | . as $x | select(any($g[]; covers($x)) | not) | "drift\t\($p) lacks \($x | show)" end
   elif . == $w then empty
   else "drift\t\($p) = \(show) (want \($w | show))" end;

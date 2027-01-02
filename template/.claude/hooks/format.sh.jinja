@@ -22,7 +22,45 @@ case "$file" in
 [% endif %]
 [% if 'typescript' in languages %]
   *.ts|*.tsx|*.js|*.mjs|*.cjs|*.json|*.css)
-    pnpm --dir "$root/[[ lang_dir.typescript ]]" exec prettier --write --log-level silent "$file" >/dev/null 2>&1
+    # Refuse to run Prettier when any Prettier config exists along the path to the repo root:
+    # JS/TS configs, shared string configs, plugins in JSON/YAML/TOML, package.json "prettier",
+    # and package.yaml can all load and execute arbitrary JS without a shell prompt.
+    case "$(basename "$file")" in
+      .prettierrc|.prettierrc.*|prettier.config.*) exit 0 ;;
+    esac
+    [ -L "$file" ] && exit 0
+    root_real=$(cd "$root" 2>/dev/null && pwd -P) || exit 0
+    ts_dir="$root_real/[[ lang_dir.typescript ]]"
+    file_dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P) || exit 0
+    file_logical_dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -L) || exit 0
+    has_prettier_cfg() {
+      local d=$1 p
+      for p in "$d"/.prettierrc "$d"/.prettierrc.* "$d"/prettier.config.* "$d"/package.yaml; do
+        [ -e "$p" ] && return 0
+      done
+      if [ -f "$d/package.json" ]; then
+        if ! jq -e 'type == "object" and (has("prettier") | not)' "$d/package.json" >/dev/null 2>&1; then
+          return 0
+        fi
+      fi
+      return 1
+    }
+    walk_parents_for_cfg() {
+      local dir=$1 parent
+      while :; do
+        has_prettier_cfg "$dir" && return 0
+        [ "$dir" = "$root_real" ] || [ "$dir" = "/" ] && break
+        parent=$(dirname "$dir")
+        [ "$parent" = "$dir" ] && break
+        dir="$parent"
+      done
+      return 1
+    }
+    walk_parents_for_cfg "$file_dir" && exit 0
+    [ "$file_logical_dir" != "$file_dir" ] && walk_parents_for_cfg "$file_logical_dir" && exit 0
+    has_prettier_cfg "$root_real" && exit 0
+    has_prettier_cfg "$ts_dir" && exit 0
+    pnpm --dir "$ts_dir" exec prettier --write --log-level silent -- "$file_dir/$(basename "$file")" >/dev/null 2>&1
     ;;
 [% endif %]
 [% if 'rust' in languages %]
