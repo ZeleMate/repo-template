@@ -170,12 +170,32 @@ class Rendered(unittest.TestCase):
         lines = (self.repo / ".gitignore").read_text().splitlines()
         self.assertEqual(lines[-1], "!.copier/.python-version")
 
+    @staticmethod
+    def _expected_schedule_slot(repo_name: str) -> int:
+        alpha = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_."
+        h = 0
+        for ch in repo_name:
+            h = (h * 31 + alpha.find(ch) + 1) % 330
+        return h
+
+    def test_schedule_hash_staggers_distinct_repos(self):
+        # Fixed golden vectors independent of Jinja rendering, plus collision check across distinct names.
+        self.assertEqual(self._expected_schedule_slot("demo-app"), 293)
+        self.assertEqual(self._expected_schedule_slot("forge-lab"), 209)
+        self.assertNotEqual(
+            self._expected_schedule_slot("demo-app"),
+            self._expected_schedule_slot("forge-lab"),
+        )
+
     def test_main_is_checked_on_a_schedule(self):
         """An automerged update starts no push workflow, so only the schedule tests it on main."""
         workflow = yaml.safe_load((self.workflows / "ci.yml").read_text())
         triggers = workflow[True]  # YAML 1.1 reads the key `on` as true
-        # After Dependabot's day: Monday, or the 1st of the month in a quiet repo.
-        cron = "23 5 3 * *" if self.answers["quiet"] else "23 5 * * 2"
+        # Staggered per repo_name in 02:03..07:57 UTC after Dependabot's Monday / 1st-of-month updates.
+        slot = self._expected_schedule_slot(self.answers["repo_name"])
+        minute, hour = 3 + (slot % 55), 2 + (slot // 55)
+        self.assertTrue(3 <= minute <= 57 and 2 <= hour <= 7)
+        cron = f"{minute} {hour} 3 * *" if self.answers["quiet"] else f"{minute} {hour} * * 2"
         self.assertEqual(triggers["schedule"], [{"cron": cron}])
         self.assertIn("workflow_dispatch", triggers)
         # The schedule runs every job, the security scan included, so no second workflow repeats it.
@@ -262,6 +282,12 @@ class Rendered(unittest.TestCase):
     def test_quiet_repo_has_no_template_check(self):
         check = self.workflows / "template-update.yml"
         self.assertEqual(check.exists(), not self.answers["quiet"])
+        if check.exists():
+            workflow = yaml.safe_load(check.read_text())
+            triggers = workflow[True]
+            slot = (self._expected_schedule_slot(self.answers["repo_name"]) + 137) % 330
+            minute, hour = 3 + (slot % 55), 2 + (slot // 55)
+            self.assertEqual(triggers["schedule"], [{"cron": f"{minute} {hour} * * 1"}])
 
     def test_agents_can_check_who_wrote_an_issue(self):
         # `gh issue view --json authorAssociation` fails: gh has that field for comments only.

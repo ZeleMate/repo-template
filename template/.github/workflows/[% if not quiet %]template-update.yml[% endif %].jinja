@@ -4,9 +4,10 @@ name: Template update check
 # needs and the date to take it by, with a comment once that date has passed. The work is in
 # scripts/template-update-check.sh.
 # If the template repo is private, add a TEMPLATE_READ_TOKEN secret (fine-grained, contents:read on it).
+[% from 'includes/schedule.jinja' import template_update_cron with context %]
 on:
   schedule:
-    - cron: "41 6 * * 1"
+    - cron: "[[ template_update_cron ]]"
   workflow_dispatch:
 
 permissions: {}
@@ -24,6 +25,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          prune-cache: true
       - name: Check for template update
         env:
           GH_TOKEN: ${{ github.token }}
