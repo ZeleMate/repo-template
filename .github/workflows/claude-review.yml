@@ -237,15 +237,16 @@ jobs:
           if not comment.is_file() or comment.stat().st_size == 0:
               sys.exit(0)
           text = comment.read_text(encoding="utf-8", errors="replace")
+          text = re.sub(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]", "", text)
+          text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
           prev = None
           while prev != text:
               prev = text
-              text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
-          text = re.sub(r"<img\b[^>]*>", "[image removed]", text, flags=re.IGNORECASE)
-          text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "[image removed]", text)
-          text = re.sub(r"!\[[^\]]*\]\[[^\]]*\]", "[image removed]", text)
-          text = re.sub(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]", "", text)
-          text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text).strip()
+              text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.DOTALL)
+              text = re.sub(r"<img\b[^>]*>", "[image removed]", text, flags=re.IGNORECASE)
+              text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "[image removed]", text)
+              text = re.sub(r"!\[[^\]]*\]\[[^\]]*\]", "[image removed]", text)
+          text = text.strip()
           if not text:
               sys.exit(0)
 

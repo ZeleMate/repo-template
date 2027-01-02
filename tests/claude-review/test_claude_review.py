@@ -223,11 +223,17 @@ class Post(ReviewTest):
         return done.returncode, done.stdout + done.stderr, body
 
     def test_binds_commits_sanitises_and_lists_binary_files(self):
-        raw = "Read 1 of 1.\n<!-- hidden -->\n<img src=https://evil.test/x>\n![x](https://evil.test/y)\n\u200b\u202eok"
+        raw = (
+            "Read 1 of 1.\n<!-- hidden -->\n<\u200b!-- split -->\n"
+            "<im\u200bg src=https://evil.test/x>\n![x](https://evil.test/y)\n"
+            "\u200b\u202eok\n<!-- unterminated"
+        )
         code, out, body = self.post(raw, binary_files=["deploy.sh"])
         self.assertEqual(code, 0, out)
         self.assertIn(f"Reviewed `{self.MERGE_BASE[:12]}..{self.HEAD[:12]}` (head `{self.HEAD}`).", body)
         self.assertNotIn("hidden", body)
+        self.assertNotIn("split", body)
+        self.assertNotIn("unterminated", body)
         self.assertNotIn("evil.test", body)
         self.assertNotIn("\u200b", body)
         self.assertNotIn("\u202e", body)
