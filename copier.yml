@@ -52,12 +52,14 @@ description:
   type: str
   help: One-line description
   default: ""
-  validator: "[% if '\n' in description or '\r' in description or description.splitlines() | length > 1 %]Use one line[% endif %]"
+  validator: >-
+    [% if '\n' in description or '\r' in description or description.splitlines() | length > 1 %]Use one line[% endif %]
 
 author_name:
   type: str
   help: Author name
-  validator: "[% if '\n' in author_name or '\r' in author_name or author_name.splitlines() | length > 1 %]Use one line[% endif %]"
+  validator: >-
+    [% if '\n' in author_name or '\r' in author_name or author_name.splitlines() | length > 1 %]Use one line[% endif %]
 
 author_email:
   type: str

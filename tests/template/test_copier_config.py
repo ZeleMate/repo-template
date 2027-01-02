@@ -52,6 +52,7 @@ VALIDATOR_CASES = {
             ({"project_name": "   "}, None, "Required"),
             ({"project_name": "line1\nline2"}, None, "Use one line"),
             ({"project_name": "line1\n"}, None, "Use one line"),
+            ({"project_name": "line1\r"}, None, "Use one line"),
             ({"project_name": r"back\slash"}, None, "without backslashes"),
             ({"project_name": 'a """ b'}, None, "triple quotes"),
         ],
@@ -109,6 +110,7 @@ VALIDATOR_CASES = {
         "invalid": [
             ({"description": "line1\nline2"}, None, "Use one line"),
             ({"description": "line1\n"}, None, "Use one line"),
+            ({"description": "line1\r"}, None, "Use one line"),
         ],
     },
     "author_name": {
@@ -119,6 +121,7 @@ VALIDATOR_CASES = {
         "invalid": [
             ({"author_name": "Ada\nLovelace"}, None, "Use one line"),
             ({"author_name": "Ada\n"}, None, "Use one line"),
+            ({"author_name": "Ada\r"}, None, "Use one line"),
         ],
     },
     "author_email": {
@@ -134,6 +137,7 @@ VALIDATOR_CASES = {
             ({"author_email": "ada@"}, None, "plain address"),
             ({"author_email": "ada @example.com"}, None, "plain address"),
             ({"author_email": "ada@example.com\n"}, None, "plain address"),
+            ({"author_email": "ada@example.com\r"}, None, "plain address"),
             ({"author_email": 'ada"x@example.com'}, None, "plain address"),
             ({"author_email": r"ada\x@example.com"}, None, "plain address"),
             ({"author_email": "<ada@example.com>"}, None, "plain address"),
