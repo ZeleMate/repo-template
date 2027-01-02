@@ -94,7 +94,9 @@ jobs:
       contents: read
 
   # The merge gate: the single required status check for the ruleset.
-  # Fails if any job failed or was cancelled. repo-lint checks that every job is listed here.
+  # Fails unless every template job succeeded (failed, cancelled or skipped fails the gate).
+  # `local` may also be `skipped` when a repo's ci-local.yml only runs on pull requests (ADR 0011).
+  # repo-lint checks that every job is listed here.
   ci-ok:
     name: ci-ok
     if: always()
@@ -111,7 +113,7 @@ jobs:
     permissions: {}
     steps:
       - env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
-          echo "results: $RESULTS"
-          case "$RESULTS" in *failure*|*cancelled*) exit 1 ;; esac
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS_JSON"
+          jq -e 'length > 0 and all(to_entries[]; .value.result == "success" or (.key == "local" and .value.result == "skipped"))' <<<"$NEEDS_JSON" >/dev/null

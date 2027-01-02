@@ -1,10 +1,13 @@
 # Verifying releases
 
-[% if is_public %]
-Release artifacts carry signed build provenance (Sigstore), produced in GitHub Actions.
+[% if is_public and ('python' in languages or 'go' in languages) %]
+[% if 'python' in languages and 'go' in languages %]Python distributions and Go binaries[% elif 'python' in languages %]Python distributions[% else %]Go binaries[% endif %] carry signed build provenance (Sigstore), produced in GitHub Actions.
 
 ```bash
-gh attestation verify <file> --repo [[ github_owner ]]/[[ repo_name ]]
+gh attestation verify <file> \
+  --repo [[ github_owner ]]/[[ repo_name ]] \
+  --signer-workflow [[ github_owner ]]/[[ repo_name ]]/.github/workflows/release.yml \
+  --source-ref refs/heads/main
 ```
 [% endif %]
 [% if 'python' in languages %]
@@ -26,7 +29,10 @@ gh attestation verify <file> --repo [[ github_owner ]]/[[ repo_name ]]
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing   # after downloading a binary and SHA256SUMS
 [% if is_public %]
-gh attestation verify [[ project_slug ]]_linux_amd64 --repo [[ github_owner ]]/[[ repo_name ]]
+gh attestation verify [[ project_slug ]]_linux_amd64 \
+  --repo [[ github_owner ]]/[[ repo_name ]] \
+  --signer-workflow [[ github_owner ]]/[[ repo_name ]]/.github/workflows/release.yml \
+  --source-ref refs/heads/main
 [% endif %]
 go install [[ go_module ]]/cmd/[[ project_slug ]]@<version>   # or build from source
 ```

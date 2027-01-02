@@ -31,19 +31,16 @@ jobs:
     outputs:
       update-type: ${{ steps.metadata.outputs.update-type }}
       dependency-names: ${{ steps.metadata.outputs.dependency-names }}
+      updated-dependencies-json: ${{ steps.metadata.outputs.updated-dependencies-json }}
     steps:
       - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98  # v3.1.0
         id: metadata
 
   automerge:
     needs: metadata
-    # A grouped PR reports its highest update type. An update whose type can't be told (it is empty when
-    # Dependabot gives no versions) may be a major, so it waits for a person too.
-    if: >-
-      contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), needs.metadata.outputs.update-type)
-[% for action in never_automerge %]
-      && !contains(needs.metadata.outputs.dependency-names, '[[ action ]]')
-[% endfor %]
+    # Run on every Dependabot PR push even when metadata failed or reported a non-minor/patch update,
+    # so previously enabled auto-merge is turned off if someone with write access pushes to the branch.
+    if: ${{ !cancelled() && github.event.pull_request.user.login == 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -56,7 +53,62 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          META_RESULT: ${{ needs.metadata.result }}
+          UPDATE_TYPE: ${{ needs.metadata.outputs.update-type }}
+          DEP_NAMES: ${{ needs.metadata.outputs.dependency-names }}
+          UPDATED_DEPS: ${{ needs.metadata.outputs.updated-dependencies-json }}
         run: |
+          set -o pipefail
+          disable_attempted=0
+          disable_auto() {
+            disable_attempted=1
+            local has_auto
+            has_auto=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.auto_merge != null')
+            if [ "$has_auto" = true ]; then
+              gh pr merge --disable-auto "$PR_URL"
+            fi
+          }
+          trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$disable_attempted" -eq 0 ]; then disable_auto || true; fi' EXIT
+          if [ "$META_RESULT" != success ]; then
+            echo "Dependabot metadata check did not succeed ($META_RESULT); leaving for a person."
+            disable_auto
+            exit 0
+          fi
+          case "$UPDATE_TYPE" in
+            version-update:semver-minor|version-update:semver-patch) ;;
+            *)
+              echo "Update type '$UPDATE_TYPE' is not minor/patch; leaving for a person."
+              disable_auto
+              exit 0 ;;
+          esac
+[% for action in never_automerge %]
+          case "$DEP_NAMES" in
+            *'[[ action ]]'*)
+              echo "This PR updates held-back action [[ action ]]; leaving for a person."
+              disable_auto
+              exit 0 ;;
+          esac
+[% endfor %]
+          # Every entry in a grouped PR must be a known minor or patch update; fetch-metadata's
+          # summary update-type can hide an entry with an empty/unknown type.
+          if ! jq -e 'type == "array" and length > 0 and all(.[]; .updateType == "version-update:semver-minor" or .updateType == "version-update:semver-patch")' <<<"$UPDATED_DEPS" >/dev/null 2>&1; then
+            echo "At least one dependency in this PR is not a known minor or patch update; leaving for a person."
+            disable_auto
+            exit 0
+          fi
+          # Every commit on the PR must be authored by Dependabot, committed by web-flow, and verified:
+          # fetch-metadata checks only the first commit, GitHub verifies signatures against the committer
+          # (not the free-text author), and GitHub keeps auto-merge on when someone with write access pushes.
+          # Slurp across pages (--paginate runs --jq per page), and refuse PRs past the 250-commit API cap.
+          commit_count=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.commits')
+          commits=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" \
+            --jq '.[] | {author: (.author.login // ""), committer: (.committer.login // ""), verified: (.commit.verification.verified == true)}' | jq -s .)
+          if [ "$commit_count" -gt 250 ] || ! jq -e --argjson n "$commit_count" 'type == "array" and length == $n and length > 0 and all(.[]; .author == "dependabot[bot]" and .committer == "web-flow" and .verified)' <<<"$commits" >/dev/null 2>&1; then
+            echo "This PR contains commits not authored by dependabot[bot] and verified via web-flow (or exceeds 250 commits); leaving for a person."
+            disable_auto
+            exit 0
+          fi
           # A bad fetch-metadata could report its own update as something else, so look at the files.
           changed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
           if [ -z "$changed" ]; then
@@ -65,15 +117,21 @@ jobs:
           fi
           if grep -qxF .github/workflows/dependabot-automerge.yml <<< "$changed"; then
             echo "This PR changes the automerge workflow, so a person merges it."
+            disable_auto
             exit 0
+          fi
+          branch_rules=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE")
+          # `gh pr merge --auto` merges immediately if no required status check gates the base branch.
+          if ! jq -e '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]? | select(.context == "ci-ok")] | length > 0' <<<"$branch_rules" >/dev/null; then
+            echo "::error::Refusing to auto-merge: branch $BASE has no ruleset requiring ci-ok (classic branch protection is not checked; apply the main ruleset with bootstrap-github.sh)"
+            exit 1
           fi
           # A setting the token can't see (null) counts as allowed; the rulesets still narrow it.
           allowed=$(gh api "repos/$GITHUB_REPOSITORY" --jq '[
             (select(.allow_squash_merge != false) | "squash"),
             (select(.allow_merge_commit != false) | "merge"),
             (select(.allow_rebase_merge != false) | "rebase")]')
-          rules=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE" \
-            --jq '[.[] | select(.type == "pull_request") | .parameters.allowed_merge_methods // empty]')
+          rules=$(jq '[.[] | select(.type == "pull_request") | .parameters.allowed_merge_methods // empty]' <<<"$branch_rules")
           method=$(jq -rn --argjson a "$allowed" --argjson r "$rules" \
             'reduce $r[] as $x ($a; map(select(. as $m | $x | index($m)))) | .[0] // empty')
           if [ -z "$method" ]; then
@@ -81,4 +139,4 @@ jobs:
             exit 1
           fi
           echo "merging with: $method"
-          gh pr merge --auto "--$method" "$PR_URL"
+          gh pr merge --auto "--$method" --match-head-commit "$HEAD_SHA" "$PR_URL"

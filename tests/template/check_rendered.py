@@ -2,11 +2,15 @@
 
 import argparse
 import ast
+import hashlib
 import io
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -436,7 +440,7 @@ class Rendered(unittest.TestCase):
         self.assertNotIn("RELEASE_PLEASE_TOKEN || github.token", text)
         self.assertIn('gh release edit "$tag" --draft=false', text)
         jobs = yaml.safe_load(text)["jobs"]
-        self.assertEqual(jobs["release-please"]["permissions"], {})
+        self.assertEqual(jobs["release-please"]["permissions"], {"contents": "read"})
         if "publish-go" in jobs:
             self.assertIn("publish-go", dependencies(jobs, "publish-release"))
         # ADR 0008. A job that builds must not also sign or publish.
@@ -454,12 +458,35 @@ class Rendered(unittest.TestCase):
                     self.assertEqual(job["permissions"], {"contents": "read"})
                     self.assertNotIn("environment", job)
                     self.assertNotIn("secrets.", json.dumps(job))
-                for artifact in artifacts(job, "download-artifact"):
-                    producers = dependencies(jobs, name)
-                    self.assertTrue(
-                        any(artifact in artifacts(jobs[j], "upload-artifact") for j in producers),
-                        f"no dependency uploads {artifact}",
-                    )
+                producers = dependencies(jobs, name)
+                for step in job["steps"]:
+                    if "download-artifact" not in step.get("uses", ""):
+                        continue
+                    with_args = step["with"]
+                    if "artifact-ids" in with_args:
+                        match = re.fullmatch(
+                            r"\$\{\{\s*needs\.([a-z0-9-]+)\.outputs\.([a-z0-9_]+)\s*\}\}",
+                            with_args["artifact-ids"],
+                        )
+                        self.assertIsNotNone(match, with_args["artifact-ids"])
+                        producer, out_key = match.groups()
+                        self.assertIn(producer, producers, f"{producer} is not a dependency of {name}")
+                        out_expr = jobs[producer].get("outputs", {}).get(out_key, "")
+                        upload_ids = {
+                            s["id"]
+                            for s in jobs[producer]["steps"]
+                            if "upload-artifact" in s.get("uses", "") and "id" in s
+                        }
+                        self.assertTrue(
+                            any(f"steps.{uid}.outputs.artifact-id" in out_expr for uid in upload_ids),
+                            f"{producer}.outputs.{out_key} does not reference an upload-artifact step",
+                        )
+                    else:
+                        artifact = with_args["name"]
+                        self.assertTrue(
+                            any(artifact in artifacts(jobs[j], "upload-artifact") for j in producers),
+                            f"no dependency uploads {artifact}",
+                        )
 
     def test_release_config(self):
         if not self.releases:
@@ -573,19 +600,363 @@ class Rendered(unittest.TestCase):
         if not enabled:
             return
         text = workflow.read_text()
-        self.assertIn(
-            """contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), needs.metadata.outputs.update-type)""",
-            text,
-        )
         # The same names in every repo, so a repo can only check the ones it calls.
-        held = set(re.findall(r"&& !contains\(needs\.metadata\.outputs\.dependency-names, '([^']+)'\)", text))
+        held = set(re.findall(r"\*'([^']+)'\*\)", text))
         self.assertEqual(held & self.actions, self.held_back)
         jobs = yaml.safe_load(text)["jobs"]
         self.assertEqual(jobs["metadata"]["permissions"], {"pull-requests": "read"})
+        self.assertIn("!cancelled()", jobs["automerge"]["if"])
         self.assertEqual([s for s in jobs["automerge"]["steps"] if "uses" in s], [])
         self.assertIn("rules/branches/$BASE", text)
-        self.assertIn('gh pr merge --auto "--$method"', text)
+        self.assertIn("updated-dependencies-json", text)
+        self.assertIn("| jq -s .", text)
+        self.assertIn("-gt 250", text)
+        self.assertIn('select(.type == "required_status_checks")', text)
+        self.assertIn('gh pr merge --auto "--$method" --match-head-commit "$HEAD_SHA"', text)
         self.assertNotIn("--squash", text)
+
+        script = jobs["automerge"]["steps"][0]["run"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            stub_bin = tmp_path / "bin"
+            stub_bin.mkdir()
+            log_file = tmp_path / "gh.log"
+            stub_gh = stub_bin / "gh"
+            stub_gh.write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                'if [ "$1" = "api" ]; then\n'
+                "  shift\n"
+                '  jq_expr=""\n'
+                '  endpoint=""\n'
+                "  while [ $# -gt 0 ]; do\n"
+                '    case "$1" in\n'
+                "      --paginate) shift ;;\n"
+                '      --jq) jq_expr="$2"; shift 2 ;;\n'
+                '      *) endpoint="$1"; shift ;;\n'
+                "    esac\n"
+                "  done\n"
+                '  case "$endpoint" in\n'
+                '    repos/*/pulls/*/commits*) key="commits"; payload="$STUB_COMMITS" ;;\n'
+                '    repos/*/pulls/*/files*) key="files"; payload="$STUB_FILES" ;;\n'
+                '    repos/*/pulls/*) key="pr"; payload="$STUB_PR" ;;\n'
+                '    repos/*/rules/branches/*) key="rules"; payload="$STUB_RULES" ;;\n'
+                '    repos/*) key="repo"; payload="$STUB_REPO" ;;\n'
+                '    *) echo "unexpected endpoint: $endpoint" >&2; exit 2 ;;\n'
+                "  esac\n"
+                '  if [ "${STUB_FAIL_ENDPOINT:-}" = "$key" ]; then echo "simulated error on $key" >&2; exit 1; fi\n'
+                '  if [ -n "$jq_expr" ]; then jq -r "$jq_expr" <<<"$payload"; else printf "%s\\n" "$payload"; fi\n'
+                "  exit 0\n"
+                "fi\n"
+                "exit 0\n"
+            )
+            stub_gh.chmod(stub_gh.stat().st_mode | stat.S_IXUSR)
+
+            base_env = {
+                **os.environ,
+                "PATH": f"{stub_bin}:{os.environ['PATH']}",
+                "GH_LOG": str(log_file),
+                "GITHUB_REPOSITORY": "example/demo-app",
+                "PR_URL": "https://github.com/example/demo-app/pull/42",
+                "PR_NUMBER": "42",
+                "BASE": "main",
+                "HEAD_SHA": "deadbeef1234",
+                "META_RESULT": "success",
+                "UPDATE_TYPE": "version-update:semver-minor",
+                "DEP_NAMES": "ruff",
+                "UPDATED_DEPS": json.dumps([{"dependencyName": "ruff", "updateType": "version-update:semver-minor"}]),
+                "STUB_PR": json.dumps({"commits": 1, "auto_merge": {"merge_method": "SQUASH"}}),
+                "STUB_COMMITS": json.dumps(
+                    [
+                        {
+                            "author": {"login": "dependabot[bot]"},
+                            "committer": {"login": "web-flow"},
+                            "commit": {"verification": {"verified": True}},
+                        }
+                    ]
+                ),
+                "STUB_FILES": json.dumps([{"filename": "pyproject.toml"}]),
+                "STUB_RULES": json.dumps(
+                    [
+                        {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "ci-ok"}]}},
+                        {"type": "pull_request", "parameters": {"allowed_merge_methods": ["squash"]}},
+                    ]
+                ),
+                "STUB_REPO": json.dumps({"allow_squash_merge": True, "allow_merge_commit": False, "allow_rebase_merge": False}),
+            }
+
+            def run_case(**overrides):
+                log_file.write_text("")
+                res = subprocess.run(
+                    ["bash", "-e", "-c", script],
+                    env={**base_env, **overrides},
+                    capture_output=True,
+                    text=True,
+                )
+                return res, log_file.read_text().splitlines()
+
+            # Valid minor update enables auto-merge pinned to HEAD_SHA.
+            res, calls = run_case()
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn(
+                "pr merge --auto --squash --match-head-commit deadbeef1234 https://github.com/example/demo-app/pull/42",
+                calls,
+            )
+
+            # Force-pushed foreign commit disables existing auto-merge and exits 0.
+            res, calls = run_case(
+                STUB_COMMITS=json.dumps(
+                    [
+                        {
+                            "author": {"login": "attacker"},
+                            "committer": {"login": "attacker"},
+                            "commit": {"verification": {"verified": True}},
+                        }
+                    ]
+                )
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
+            self.assertFalse(any("--auto " in c for c in calls), calls)
+
+            # Forged Dependabot author signed by a write-access committer (not web-flow) disables auto-merge.
+            res, calls = run_case(
+                STUB_COMMITS=json.dumps(
+                    [
+                        {
+                            "author": {"login": "dependabot[bot]"},
+                            "committer": {"login": "attacker"},
+                            "commit": {"verification": {"verified": True}},
+                        }
+                    ]
+                )
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
+            self.assertFalse(any("--auto " in c for c in calls), calls)
+
+            # Grouped PR with an empty updateType disables auto-merge.
+            res, calls = run_case(
+                UPDATED_DEPS=json.dumps(
+                    [
+                        {"dependencyName": "ruff", "updateType": "version-update:semver-minor"},
+                        {"dependencyName": "mystery", "updateType": ""},
+                    ]
+                )
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
+
+            # Failed metadata job (e.g. non-Dependabot force-push) still disables auto-merge.
+            res, calls = run_case(META_RESULT="failure", UPDATE_TYPE="")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
+
+            # API error inside disable_auto fails loudly rather than exiting 0.
+            res, calls = run_case(META_RESULT="failure", UPDATE_TYPE="", STUB_FAIL_ENDPOINT="pr")
+            self.assertNotEqual(res.returncode, 0)
+
+            # Held-back action disables auto-merge.
+            res, calls = run_case(DEP_NAMES="dependabot/fetch-metadata")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
+
+            # Missing ci-ok ruleset disables auto-merge and fails loudly.
+            res, calls = run_case(STUB_RULES=json.dumps([]))
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
+            self.assertFalse(any("--auto " in c for c in calls), calls)
+
+            # Unexpected API errors on later endpoints still trigger the EXIT trap to disable auto-merge.
+            for endpoint in ("commits", "files", "rules", "repo"):
+                with self.subTest(fail_endpoint=endpoint):
+                    res, calls = run_case(STUB_FAIL_ENDPOINT=endpoint)
+                    self.assertNotEqual(res.returncode, 0)
+                    self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
+                    self.assertFalse(any("--auto " in c for c in calls), calls)
+
+    def test_ci_ok_and_release_hardening(self):
+        ci_text = (self.workflows / "ci.yml").read_text()
+        self.assertIn("toJSON(needs)", ci_text)
+        ci_ok_script = self.ci["ci-ok"]["steps"][0]["run"]
+        for needs_map, want_ok in (
+            ({"repo-lint": {"result": "success"}, "security": {"result": "success"}, "local": {"result": "success"}}, True),
+            ({"repo-lint": {"result": "success"}, "security": {"result": "success"}, "local": {"result": "skipped"}}, True),
+            ({"repo-lint": {"result": "success"}, "security": {"result": "skipped"}, "local": {"result": "success"}}, False),
+            ({"repo-lint": {"result": "success"}, "security": {"result": "success"}, "local": {"result": "failure"}}, False),
+            ({}, False),
+        ):
+            res = subprocess.run(
+                ["bash", "-e", "-c", ci_ok_script],
+                env={**os.environ, "NEEDS_JSON": json.dumps(needs_map)},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode == 0, want_ok, f"ci-ok NEEDS_JSON={needs_map!r}")
+
+        release = self.workflows / "release.yml"
+        if not self.answers.get("releases"):
+            return
+        rel_text = release.read_text()
+        for lang in self.languages:
+            self.assertIn(f'check_tag "$REL_{lang.upper()}_CREATED"', rel_text)
+        rel_jobs = yaml.safe_load(rel_text)["jobs"]
+        for job_name in ("publish-python", "publish-npm", "publish-go", "publish-release"):
+            if job_name in rel_jobs:
+                dl = [s for s in rel_jobs[job_name]["steps"] if "download-artifact" in s.get("uses", "")]
+                self.assertTrue(dl, job_name)
+                self.assertIn("artifact-ids", dl[0]["with"])
+                self.assertNotIn("name", dl[0]["with"])
+
+        # Execute the rendered check_tag step with a stub gh.
+        verify_step = next(s for s in rel_jobs["release-please"]["steps"] if s.get("name") == "Verify release tags match this commit")
+        first_lang = self.languages[0].upper()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            stub_bin = tmp_path / "bin"
+            stub_bin.mkdir()
+            count_file = tmp_path / "attempts"
+            stub_gh = stub_bin / "gh"
+            stub_gh.write_text(
+                "#!/usr/bin/env bash\n"
+                'n=$(cat "$COUNT_FILE" 2>/dev/null || echo 0)\n'
+                'n=$((n + 1))\n'
+                'echo "$n" > "$COUNT_FILE"\n'
+                'if [ "$n" -le "${STUB_FAIL_TIMES:-0}" ]; then exit 1; fi\n'
+                'printf "%s\\n" "$STUB_TAG_SHA"\n'
+            )
+            stub_gh.chmod(stub_gh.stat().st_mode | stat.S_IXUSR)
+            tag_env = {
+                **os.environ,
+                "PATH": f"{stub_bin}:{os.environ['PATH']}",
+                "COUNT_FILE": str(count_file),
+                "TAG_RETRY_DELAY": "0",
+                "GITHUB_REPOSITORY": "example/demo-app",
+                "GITHUB_SHA": "aaaa1111",
+                "STUB_TAG_SHA": "aaaa1111",
+                **{f"REL_{l.upper()}_CREATED": "false" for l in self.languages},
+                **{f"REL_{l.upper()}_TAG": "" for l in self.languages},
+                **{f"REL_{l.upper()}_SHA": "" for l in self.languages},
+                f"REL_{first_lang}_CREATED": "true",
+                f"REL_{first_lang}_TAG": "v1.0.0",
+                f"REL_{first_lang}_SHA": "aaaa1111",
+            }
+            res = subprocess.run(["bash", "-e", "-c", verify_step["run"]], env=tag_env, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+            # Transient API failure on first attempt succeeds on retry.
+            count_file.write_text("0")
+            res = subprocess.run(
+                ["bash", "-e", "-c", verify_step["run"]],
+                env={**tag_env, "STUB_FAIL_TIMES": "1"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(count_file.read_text().strip(), "2")
+
+            # Persistent API failure exhausts retries and prints recovery steps.
+            count_file.write_text("0")
+            res = subprocess.run(
+                ["bash", "-e", "-c", verify_step["run"]],
+                env={**tag_env, "STUB_FAIL_TIMES": "99"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("release-tags", res.stdout)
+
+            res = subprocess.run(
+                ["bash", "-e", "-c", verify_step["run"]],
+                env={**tag_env, f"REL_{first_lang}_SHA": "bbbb2222"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("release-tags", res.stdout)
+            count_file.write_text("0")
+            res = subprocess.run(
+                ["bash", "-e", "-c", verify_step["run"]],
+                env={**tag_env, "STUB_TAG_SHA": "cccc3333"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("release-tags", res.stdout)
+
+        if "publish-go" in rel_jobs:
+            self.assertIn("sha256sum -c SHA256SUMS", rel_text)
+            self.assertNotIn('gh release upload "$TAG" dist/*', rel_text)
+            go_steps = rel_jobs["publish-go"]["steps"]
+            verify_idx = next(i for i, s in enumerate(go_steps) if s.get("name") == "Verify checksums and paths")
+            upload_idx = next(i for i, s in enumerate(go_steps) if s.get("name") == "Upload to the draft release")
+            self.assertLess(verify_idx, upload_idx)
+            if self.answers["visibility"] == "public":
+                attest_idx = next(i for i, s in enumerate(go_steps) if "actions/attest@" in s.get("uses", ""))
+                self.assertLess(verify_idx, attest_idx)
+                self.assertLess(attest_idx, upload_idx)
+            verify_go_step = go_steps[verify_idx]
+            upload_step = go_steps[upload_idx]
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                stub_bin = tmp_path / "bin"
+                stub_bin.mkdir()
+                log_file = tmp_path / "upload.log"
+                stub_gh = stub_bin / "gh"
+                stub_gh.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$*" > "$UPLOAD_LOG"\n')
+                stub_gh.chmod(stub_gh.stat().st_mode | stat.S_IXUSR)
+                if shutil.which("sha256sum") is None:
+                    shim = stub_bin / "sha256sum"
+                    shim.write_text('#!/usr/bin/env bash\nexec shasum -a 256 "$@"\n')
+                    shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
+                dist = tmp_path / "dist"
+                dist.mkdir()
+                bin_file = dist / "demo_linux_amd64"
+                bin_file.write_bytes(b"binary-bytes")
+                (dist / "unlisted.bin").write_bytes(b"should-not-upload")
+                digest = hashlib.sha256(b"binary-bytes").hexdigest()
+                (dist / "SHA256SUMS").write_text(f"{digest}  demo_linux_amd64\n")
+                up_env = {
+                    **os.environ,
+                    "PATH": f"{stub_bin}:{os.environ['PATH']}",
+                    "UPLOAD_LOG": str(log_file),
+                    "TAG": "v1.0.0",
+                    "GITHUB_REPOSITORY": "example/demo-app",
+                }
+                res = subprocess.run(
+                    ["bash", "-e", "-c", verify_go_step["run"]],
+                    cwd=tmp_path,
+                    env=up_env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                res = subprocess.run(
+                    ["bash", "-e", "-c", upload_step["run"]],
+                    cwd=tmp_path,
+                    env=up_env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                uploaded = log_file.read_text()
+                self.assertIn("dist/SHA256SUMS dist/demo_linux_amd64", uploaded)
+                self.assertNotIn("unlisted.bin", uploaded)
+
+                # Reject path traversal in SHA256SUMS before attestation even if checksum matches.
+                (tmp_path / "evil").write_bytes(b"evil")
+                evil_digest = hashlib.sha256(b"evil").hexdigest()
+                (dist / "SHA256SUMS").write_text(f"{evil_digest}  ../evil\n")
+                res = subprocess.run(
+                    ["bash", "-e", "-c", verify_go_step["run"]],
+                    cwd=tmp_path,
+                    env=up_env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("Unexpected path", res.stdout)
 
 
 def check_awkward(repo: Path, desc: str, author: str) -> int:

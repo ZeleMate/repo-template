@@ -34,7 +34,7 @@ Creating a repo and pushing code is visible to others and on a public repo it's 
 ./scripts/bootstrap-github.sh
 ```
 
-The script is idempotent and reports failures instead of stopping, because some endpoints depend on plan or visibility. Read its output and explain each `failed:` line. Known ones: private + Free repos skip the ruleset and environment by design.
+The script is idempotent and reports failures instead of stopping, because some endpoints depend on plan or visibility. Read its output and explain each `failed:` line. Known ones: private + Free repos skip the ruleset and environment by design. Auto-merge (`dependabot-automerge.yml`) requires the `main` ruleset with `ci-ok`; classic branch protection does not count.
 
 ### 4. Manual steps
 
@@ -43,7 +43,7 @@ The script ends by printing the manual checklist from `docs/SETUP.md`. Go throug
 - **Secrets are typed by the user, not by you.** No permission rule stops you from running `gh secret set` (ADR 0009 of the template), so this is on you: don't run it, and don't ask for the value, or the token ends up in the conversation and its transcript. Give the command and let the user run it in their terminal.
 - **Which secrets, and how to create each:** the repo's `.github/secret-requirements.json` lists them, and `docs/SETUP.md` has the step for each one. Don't work them out from the answers yourself. A repo that won't release can turn that off with `copier update -d releases=false` (templates after v3.0.1), or run `gh workflow disable release.yml`, instead of creating `RELEASE_PLEASE_TOKEN`; the audit then doesn't ask for it.
 - **SonarQube Cloud:** install its GitHub App and import the repo. Leave Automatic Analysis on; it needs no CI job or `SONAR_TOKEN`.
-- **Trusted publishing**, on each registry the repo's `.github/language-profiles.json` names (`registry` per language; `null` means none, as for Go, whose binaries go on the GitHub release with the workflow's own token): for a brand-new package use the registry's "pending publisher" form, with workflow `release.yml` and (if public or Pro) environment `release`.
+- **Trusted publishing**, on each registry the repo's `.github/language-profiles.json` names (`registry` per language; `null` means none, as for Go, whose binaries go on the GitHub release with the workflow's own token), with workflow `release.yml` and (if public or Pro) environment `release`: PyPI supports a "pending publisher" before the first release; npm and crates.io require the package to exist first (publish once with a short-lived token, register the trusted publisher — on npm allow `npm publish` and note its 2-day initial-use expiry — then lock the package to trusted publishing only and revoke the initial token).
 - **Agentic apps:** `docs/THREAT_MODEL.md` §5 plus `docs/agent-policy.md` filled in before the first agent feature ships.
 - **Malware alerts** are a UI-only toggle in Settings, under Advanced Security.
 - `uvx --exclude-newer "7 days" pre-commit install` in the local clone.

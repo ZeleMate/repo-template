@@ -27,7 +27,8 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: {}  # the action uses RELEASE_PLEASE_TOKEN for everything
+    permissions:
+      contents: read  # verify created tags match github.sha; release-please uses RELEASE_PLEASE_TOKEN
     outputs:
       any: ${{ steps.rp.outputs.releases_created }}
 [# Keyed by language id; release-please prefixes each output with the package folder. #]
@@ -50,6 +51,48 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: Verify release tags match this commit
+        if: steps.rp.outputs.releases_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+[% for l in languages %]
+          REL_[[ l | upper ]]_CREATED: ${{ steps.rp.outputs['[[ out(lang_dir[l], 'release_created') ]]'] }}
+          REL_[[ l | upper ]]_TAG: ${{ steps.rp.outputs['[[ out(lang_dir[l], 'tag_name') ]]'] }}
+          REL_[[ l | upper ]]_SHA: ${{ steps.rp.outputs['[[ out(lang_dir[l], 'sha') ]]'] }}
+[% endfor %]
+        run: |
+          check_tag() {
+            local created=$1 tag=$2 sha=$3
+            [ "$created" = true ] || return 0
+            if [ -z "$tag" ] || [ -z "$sha" ]; then
+              echo "::error::release-please reported a release without tag_name or sha"
+              exit 1
+            fi
+            local recovery="To recover, either temporarily disable the 'release-tags' ruleset to delete the tag and draft release (then re-enable it, re-add 'autorelease: pending' to the release PR, and re-run on $sha), or abandon the draft release and cut a new version."
+            if [ "$sha" != "$GITHUB_SHA" ]; then
+              echo "::error::Release $tag is for commit $sha, not this run's commit $GITHUB_SHA; refusing to build/attest mismatched code. $recovery"
+              exit 1
+            fi
+            local tag_sha="" attempt
+            for attempt in 1 2 3 4 5; do
+              if tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha) && [ -n "$tag_sha" ]; then
+                break
+              fi
+              tag_sha=""
+              [ "$attempt" -lt 5 ] && sleep "${TAG_RETRY_DELAY:-2}"
+            done
+            if [ -z "$tag_sha" ]; then
+              echo "::error::Could not resolve tag $tag after 5 attempts. $recovery"
+              exit 1
+            fi
+            if [ "$tag_sha" != "$sha" ]; then
+              echo "::error::Tag $tag resolves to $tag_sha, not release commit $sha. $recovery"
+              exit 1
+            fi
+          }
+[% for l in languages %]
+          check_tag "$REL_[[ l | upper ]]_CREATED" "$REL_[[ l | upper ]]_TAG" "$REL_[[ l | upper ]]_SHA"
+[% endfor %]
 [% if publishes %]
 [% if 'python' in languages %]
 
@@ -60,6 +103,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -70,6 +115,7 @@ jobs:
       - run: uv build
         working-directory: [[ lang_dir.python ]]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        id: upload
         with:
           name: python-dist
           path: [[ lang_dir.python ]]/dist/
@@ -91,7 +137,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: python-dist
+          artifact-ids: ${{ needs.build-python.outputs.artifact_id }}
+          merge-multiple: true
           path: dist
 [% if is_public %]
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
@@ -113,6 +160,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     defaults:
       run:
         working-directory: [[ lang_dir.typescript ]]
@@ -130,6 +179,7 @@ jobs:
       - run: pnpm run build
       - run: mkdir "$RUNNER_TEMP/npm" && npm pack --pack-destination "$RUNNER_TEMP/npm"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        id: upload
         with:
           name: npm-package
           path: ${{ runner.temp }}/npm/*.tgz
@@ -148,7 +198,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: npm-package
+          artifact-ids: ${{ needs.build-npm.outputs.artifact_id }}
+          merge-multiple: true
           path: npm
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
@@ -221,6 +272,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     defaults:
       run:
         working-directory: [[ lang_dir.go ]]
@@ -250,6 +303,7 @@ jobs:
           done
           (cd dist && sha256sum -- [[ project_slug ]]_* > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        id: upload
         with:
           name: go-dist
           path: [[ lang_dir.go ]]/dist/
@@ -274,8 +328,17 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: go-dist
+          artifact-ids: ${{ needs.build-go.outputs.artifact_id }}
+          merge-multiple: true
           path: dist
+      - name: Verify checksums and paths
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          while read -r _ name; do
+            case "$name" in
+              */*|.*|"") echo "::error::Unexpected path in SHA256SUMS: $name"; exit 1 ;;
+            esac
+          done < dist/SHA256SUMS
 [% if is_public %]
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
@@ -284,7 +347,15 @@ jobs:
       - name: Upload to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          files=(dist/SHA256SUMS)
+          while read -r _ name; do
+            case "$name" in
+              */*|.*|"") echo "::error::Unexpected path in SHA256SUMS: $name"; exit 1 ;;
+            esac
+            files+=("dist/$name")
+          done < dist/SHA256SUMS
+          gh release upload "$TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
 [% if is_public %]
       # Optional: the proxy would fetch the version on first use anyway. Never in a private repo,
       # where the proxy can't fetch it and the request would leak the module path.
@@ -305,6 +376,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -317,6 +390,7 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        id: upload
         with:
           name: sbom
           path: sbom.spdx.json
@@ -340,7 +414,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: sbom
+          artifact-ids: ${{ needs.sbom.outputs.artifact_id }}
+          merge-multiple: true
       - name: Attach the SBOM, then publish the draft release(s)
         env:
           GH_TOKEN: ${{ github.token }}
