@@ -59,6 +59,7 @@ jobs:
           DEP_NAMES: ${{ needs.metadata.outputs.dependency-names }}
           UPDATED_DEPS: ${{ needs.metadata.outputs.updated-dependencies-json }}
         run: |
+          set -o pipefail
           disable_attempted=0
           disable_auto() {
             disable_attempted=1

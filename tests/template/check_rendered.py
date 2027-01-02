@@ -661,7 +661,7 @@ class Rendered(unittest.TestCase):
             def run_case(**overrides):
                 log_file.write_text("")
                 res = subprocess.run(
-                    ["bash", "-eo", "pipefail", "-c", script],
+                    ["bash", "-e", "-c", script],
                     env={**base_env, **overrides},
                     capture_output=True,
                     text=True,
@@ -760,7 +760,7 @@ class Rendered(unittest.TestCase):
             ({}, False),
         ):
             res = subprocess.run(
-                ["bash", "-eo", "pipefail", "-c", ci_ok_script],
+                ["bash", "-e", "-c", ci_ok_script],
                 env={**os.environ, "NEEDS_JSON": json.dumps(needs_map)},
                 capture_output=True,
                 text=True,
@@ -814,13 +814,13 @@ class Rendered(unittest.TestCase):
                 f"REL_{first_lang}_TAG": "v1.0.0",
                 f"REL_{first_lang}_SHA": "aaaa1111",
             }
-            res = subprocess.run(["bash", "-eo", "pipefail", "-c", verify_step["run"]], env=tag_env, capture_output=True, text=True)
+            res = subprocess.run(["bash", "-e", "-c", verify_step["run"]], env=tag_env, capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, res.stderr)
 
             # Transient API failure on first attempt succeeds on retry.
             count_file.write_text("0")
             res = subprocess.run(
-                ["bash", "-eo", "pipefail", "-c", verify_step["run"]],
+                ["bash", "-e", "-c", verify_step["run"]],
                 env={**tag_env, "STUB_FAIL_TIMES": "1"},
                 capture_output=True,
                 text=True,
@@ -831,7 +831,7 @@ class Rendered(unittest.TestCase):
             # Persistent API failure exhausts retries and prints recovery steps.
             count_file.write_text("0")
             res = subprocess.run(
-                ["bash", "-eo", "pipefail", "-c", verify_step["run"]],
+                ["bash", "-e", "-c", verify_step["run"]],
                 env={**tag_env, "STUB_FAIL_TIMES": "99"},
                 capture_output=True,
                 text=True,
@@ -840,7 +840,7 @@ class Rendered(unittest.TestCase):
             self.assertIn("release-tags", res.stdout)
 
             res = subprocess.run(
-                ["bash", "-eo", "pipefail", "-c", verify_step["run"]],
+                ["bash", "-e", "-c", verify_step["run"]],
                 env={**tag_env, f"REL_{first_lang}_SHA": "bbbb2222"},
                 capture_output=True,
                 text=True,
@@ -849,7 +849,7 @@ class Rendered(unittest.TestCase):
             self.assertIn("release-tags", res.stdout)
             count_file.write_text("0")
             res = subprocess.run(
-                ["bash", "-eo", "pipefail", "-c", verify_step["run"]],
+                ["bash", "-e", "-c", verify_step["run"]],
                 env={**tag_env, "STUB_TAG_SHA": "cccc3333"},
                 capture_output=True,
                 text=True,
@@ -897,7 +897,7 @@ class Rendered(unittest.TestCase):
                     "GITHUB_REPOSITORY": "example/demo-app",
                 }
                 res = subprocess.run(
-                    ["bash", "-eo", "pipefail", "-c", verify_go_step["run"]],
+                    ["bash", "-e", "-c", verify_go_step["run"]],
                     cwd=tmp_path,
                     env=up_env,
                     capture_output=True,
@@ -905,7 +905,7 @@ class Rendered(unittest.TestCase):
                 )
                 self.assertEqual(res.returncode, 0, res.stderr)
                 res = subprocess.run(
-                    ["bash", "-eo", "pipefail", "-c", upload_step["run"]],
+                    ["bash", "-e", "-c", upload_step["run"]],
                     cwd=tmp_path,
                     env=up_env,
                     capture_output=True,
@@ -921,7 +921,7 @@ class Rendered(unittest.TestCase):
                 evil_digest = hashlib.sha256(b"evil").hexdigest()
                 (dist / "SHA256SUMS").write_text(f"{evil_digest}  ../evil\n")
                 res = subprocess.run(
-                    ["bash", "-eo", "pipefail", "-c", verify_go_step["run"]],
+                    ["bash", "-e", "-c", verify_go_step["run"]],
                     cwd=tmp_path,
                     env=up_env,
                     capture_output=True,
