@@ -298,6 +298,8 @@ if [ "$MODE" = check ]; then
   secrets_step
   echo
   if [ "$drift" = 0 ] && [ "$unreadable" = 0 ]; then echo "NO DRIFT"; exit 0; fi
+  # ADR 0005: unreadable settings (permissions or plan) are `?`, not drift, so exit 0 is kept,
+  # while making the partial coverage explicit instead of printing an unqualified NO DRIFT.
   if [ "$drift" = 0 ]; then echo "NO DRIFT in what could be read ($unreadable setting(s) unreadable)"; exit 0; fi
   echo "DRIFT FOUND: re-run ./scripts/bootstrap-github.sh (dry run first; it is idempotent) or fix the items above"
   exit 1
