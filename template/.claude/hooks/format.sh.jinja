@@ -22,15 +22,22 @@ case "$file" in
 [% endif %]
 [% if 'typescript' in languages %]
   *.ts|*.tsx|*.js|*.mjs|*.cjs|*.json|*.css)
-    # Do not let Prettier load JS/TS config files (which execute code without a shell prompt).
+    # Refuse to run Prettier when a JS/TS config or Prettier plugin could execute code without a shell prompt.
     case "$(basename "$file")" in
       .prettierrc|.prettierrc.*|prettier.config.*) exit 0 ;;
     esac
-    prettier_cfg=(--no-config)
-    for cfg in "$root/[[ lang_dir.typescript ]]/.prettierrc" "$root/[[ lang_dir.typescript ]]/.prettierrc.json" "$root/[[ lang_dir.typescript ]]/.prettierrc.json5" "$root/[[ lang_dir.typescript ]]/.prettierrc.yml" "$root/[[ lang_dir.typescript ]]/.prettierrc.yaml" "$root/[[ lang_dir.typescript ]]/.prettierrc.toml"; do
-      if [ -f "$cfg" ]; then prettier_cfg=(--config "$cfg"); break; fi
+    ts_dir="$root/[[ lang_dir.typescript ]]"
+    for dir in "$root" "$ts_dir" "$(dirname "$file")"; do
+      for js_cfg in "$dir"/prettier.config.* "$dir"/.prettierrc.js "$dir"/.prettierrc.cjs "$dir"/.prettierrc.mjs "$dir"/.prettierrc.ts "$dir"/.prettierrc.cts "$dir"/.prettierrc.mts; do
+        [ -e "$js_cfg" ] && exit 0
+      done
+      for static_cfg in "$dir"/.prettierrc "$dir"/.prettierrc.json "$dir"/.prettierrc.json5 "$dir"/.prettierrc.yml "$dir"/.prettierrc.yaml "$dir"/.prettierrc.toml "$dir"/package.json; do
+        if [ -f "$static_cfg" ] && grep -Eq '(^|[ \t"{,])"?plugins"?[ \t]*:' "$static_cfg" 2>/dev/null; then
+          exit 0
+        fi
+      done
     done
-    pnpm --dir "$root/[[ lang_dir.typescript ]]" exec prettier --write --log-level silent "${prettier_cfg[@]}" -- "$file" >/dev/null 2>&1
+    pnpm --dir "$ts_dir" exec prettier --write --log-level silent -- "$file" >/dev/null 2>&1
     ;;
 [% endif %]
 [% if 'rust' in languages %]

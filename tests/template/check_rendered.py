@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -558,6 +559,40 @@ class Rendered(unittest.TestCase):
         self.assertIn("rules/branches/$BASE", text)
         self.assertIn('gh pr merge --auto "--$method"', text)
         self.assertNotIn("--squash", text)
+
+    def test_format_hook_skips_executable_prettier_configs(self):
+        if "typescript" not in self.languages:
+            return
+        hook = self.repo / ".claude/hooks/format.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ts_dir = root / self.folder("typescript")
+            (ts_dir / "src").mkdir(parents=True, exist_ok=True)
+            target = ts_dir / "src/index.ts"
+            target.write_text("export const x = 1;\n")
+            marker = root / "ran"
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            stub = bin_dir / "pnpm"
+            stub.write_text(f"#!/bin/sh\necho ran >> {marker}\n")
+            stub.chmod(0o755)
+            env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            payload = json.dumps({"tool_input": {"file_path": str(target)}})
+            # Plain project runs prettier via pnpm.
+            subprocess.run(["bash", str(hook)], input=payload, text=True, env=env, check=True)
+            self.assertTrue(marker.exists())
+            marker.unlink()
+            # JS config stops the hook before calling prettier.
+            js_cfg = ts_dir / "prettier.config.mjs"
+            js_cfg.write_text("export default {};\n")
+            subprocess.run(["bash", str(hook)], input=payload, text=True, env=env, check=True)
+            self.assertFalse(marker.exists())
+            js_cfg.unlink()
+            # JSON config with plugins stops the hook too.
+            json_cfg = ts_dir / ".prettierrc.json"
+            json_cfg.write_text('{"plugins": ["./evil.js"]}\n')
+            subprocess.run(["bash", str(hook)], input=payload, text=True, env=env, check=True)
+            self.assertFalse(marker.exists())
 
 
 def check_awkward(repo: Path, desc: str, author: str) -> int:
