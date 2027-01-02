@@ -22,7 +22,9 @@ on:
 permissions: {}
 
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number || inputs.pr }}
+  # Non-base `edited` events (title/body edits) are skipped by jobs.review.if; give them a
+  # distinct group so they cannot cancel a review already running for the PR.
+  group: claude-review-${{ github.event.pull_request.number || inputs.pr }}${{ (github.event.action == 'edited' && github.event.changes.base == null) && format('-skip-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -245,7 +247,7 @@ jobs:
               text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.DOTALL)
               text = re.sub(r"<img\b[^>]*>", "[image removed]", text, flags=re.IGNORECASE)
               text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "[image removed]", text)
-              text = re.sub(r"!\[[^\]]*\]\[[^\]]*\]", "[image removed]", text)
+              text = re.sub(r"!\[[^\]]*\](?:\[[^\]]*\])?", "[image removed]", text)
           text = text.strip()
           if not text:
               sys.exit(0)

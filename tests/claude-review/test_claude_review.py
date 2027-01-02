@@ -226,6 +226,7 @@ class Post(ReviewTest):
         raw = (
             "Read 1 of 1.\n<!-- hidden -->\n<\u200b!-- split -->\n"
             "<im\u200bg src=https://evil.test/x>\n![x](https://evil.test/y)\n"
+            "![ref]\n[ref]: https://evil.test/z\n"
             "\u200b\u202eok\n<!-- unterminated"
         )
         code, out, body = self.post(raw, binary_files=["deploy.sh"])
@@ -234,7 +235,9 @@ class Post(ReviewTest):
         self.assertNotIn("hidden", body)
         self.assertNotIn("split", body)
         self.assertNotIn("unterminated", body)
-        self.assertNotIn("evil.test", body)
+        self.assertNotIn("![ref]", body)
+        self.assertNotIn("evil.test/x", body)
+        self.assertNotIn("evil.test/y", body)
         self.assertNotIn("\u200b", body)
         self.assertNotIn("\u202e", body)
         self.assertIn("Binary files not shown in text diff parts: `deploy.sh`", body)
