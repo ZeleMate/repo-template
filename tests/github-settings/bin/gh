@@ -1,11 +1,31 @@
 #!/usr/bin/env bash
 # A stand-in for gh that serves recorded GitHub API responses. Tests only (scripts/test-github-settings.sh).
-#   GH_FIXTURES=<dir>  GET <endpoint> prints <dir>/<endpoint>.json (query string ignored). With
-#                      <endpoint>.status holding an HTTP code instead, it fails as gh does; with
-#                      neither, it fails with HTTP 404.
-#   GH_LOG=<file>      every write is appended as one JSON line: {method, endpoint, body}.
+#   GH_FIXTURES=<dir>   GET <endpoint> prints <dir>/<endpoint>.json (query string ignored). With
+#                       <endpoint>.status holding an HTTP code instead, it fails as gh does; with
+#                       neither, it fails with HTTP 404.
+#   GH_LOG=<file>       every write is appended as one JSON line: {method, endpoint, body}.
+#   GH_CALLS_LOG=<file> every invocation is appended as one JSON line: {method, argv}, before dispatch.
 set -euo pipefail
 : "${GH_FIXTURES:?set GH_FIXTURES to a recorded-responses directory}"
+
+if [[ -n "${GH_CALLS_LOG:-}" ]]; then
+  if [[ "${1:-}" = api ]]; then
+    call_method=GET; prev=""
+    for a in "$@"; do
+      case "$prev" in -X|--method) call_method=$a; prev=""; continue ;; esac
+      case "$a" in
+        -X|--method) prev=$a ;;
+        -X?*) call_method=${a#-X} ;;
+        --method=*) call_method=${a#--method=} ;;
+      esac
+    done
+  else
+    call_method="${1:-} ${2:-}"
+    call_method=${call_method% }
+  fi
+  jq -cn --arg m "$call_method" '{method: $m, argv: $ARGS.positional}' --args -- "$@" >>"$GH_CALLS_LOG"
+fi
+
 log() { if [[ -n "${GH_LOG:-}" ]]; then jq -cn "$@" >>"$GH_LOG"; fi; }
 
 cmd=${1:-}; shift || true
@@ -23,7 +43,9 @@ esac
 method=GET ep="" input="" jqx=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -X) method=$2; shift 2 ;;
+    -X|--method) method=$2; shift 2 ;;
+    -X?*) method=${1#-X}; shift ;;
+    --method=*) method=${1#--method=}; shift ;;
     -H) shift 2 ;;
     --input) input=$2; shift 2 ;;
     --jq) jqx=$2; shift 2 ;;

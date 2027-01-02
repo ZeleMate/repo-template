@@ -6,8 +6,11 @@
 # Runs outside the eval sandbox (git, uv and network work); `gh` is not needed.
 set -eu
 template="$(cd "$(dirname "$0")/../../.." && pwd)"  # for the pinned Copier: this runs outside the sandbox
-answers=$(mktemp)
-cat > "$answers" <<YML
+# shellcheck source=evals/lib/scaffold.sh
+source "$template/evals/lib/scaffold.sh"
+eval_require_template "$template"
+
+eval_render "$template" gh:ZeleMate/repo-template invoice-agent <<'YML'
 project_name: Invoice Agent
 author_name: Ada Lovelace
 author_email: ada@acme-labs.dev
@@ -19,5 +22,4 @@ ai_reviewers: [claude]
 # Releases became opt-in in v3.1.0; this case asks for release-please secret instructions.
 releases: true
 YML
-"$template/scripts/dev-tool.sh" copier copy --trust --defaults --quiet --data-file "$answers" gh:ZeleMate/repo-template invoice-agent
 git -C invoice-agent init -q -b main

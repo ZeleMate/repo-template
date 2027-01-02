@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 import yaml
-from copier_context import ROOT, evaluate_defaults, load_config, make_env
+from copier_context import CopierModel
 
 
 def question_gaps(questions, records):
@@ -55,11 +55,11 @@ def path_gaps(env, source, repos):
 
 
 def main(out, names):
-    config = load_config()
+    model = CopierModel.load()
     records = {out / name: yaml.safe_load((out / name / ".copier-answers.yml").read_text()) for name in names}
-    env = make_env(config)
-    repos = {repo: evaluate_defaults(env, config, answers) for repo, answers in records.items()}
-    gaps = [*question_gaps(config, records.values()), *path_gaps(env, ROOT / "template", repos)]
+    env = model.env()
+    repos = {repo: model.evaluate(answers) for repo, answers in records.items()}
+    gaps = [*question_gaps(model.config, records.values()), *path_gaps(env, model.template_dir, repos)]
     if gaps:
         raise SystemExit("Answer-set coverage gaps:\n" + "\n".join(gaps))
 
