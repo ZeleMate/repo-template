@@ -22,7 +22,15 @@ case "$file" in
 [% endif %]
 [% if 'typescript' in languages %]
   *.ts|*.tsx|*.js|*.mjs|*.cjs|*.json|*.css)
-    pnpm --dir "$root/[[ lang_dir.typescript ]]" exec prettier --write --log-level silent "$file" >/dev/null 2>&1
+    # Do not let Prettier load JS/ESM config files (which execute code without a shell prompt).
+    case "$(basename "$file")" in
+      *prettier*) exit 0 ;;
+    esac
+    prettier_cfg=(--no-config)
+    for cfg in "$root/[[ lang_dir.typescript ]]/.prettierrc.json" "$root/[[ lang_dir.typescript ]]/.prettierrc.yml" "$root/[[ lang_dir.typescript ]]/.prettierrc.yaml"; do
+      if [ -f "$cfg" ]; then prettier_cfg=(--config "$cfg"); break; fi
+    done
+    pnpm --dir "$root/[[ lang_dir.typescript ]]" exec prettier --write --log-level silent "${prettier_cfg[@]}" -- "$file" >/dev/null 2>&1
     ;;
 [% endif %]
 [% if 'rust' in languages %]

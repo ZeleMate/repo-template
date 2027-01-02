@@ -26,9 +26,9 @@
            "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY"},
 }) %]
 [% set _ = s.append({
-  "name": "Visibility",
+  "name": "Visibility and default branch",
   "endpoint": "repos/{repo}",
-  "expect": {"visibility": visibility},
+  "expect": {"visibility": visibility, "default_branch": "main"},
 }) %]
 [% set _ = s.append({
   "name": "Read-only default GITHUB_TOKEN, and Actions cannot approve pull requests",
@@ -74,6 +74,7 @@
   "name": "CodeQL default setup",
   "endpoint": "repos/{repo}/code-scanning/default-setup", "method": "PATCH",
   "body": {"state": "configured", "query_suite": "default"},
+  "expect": {"state": "configured"},
 }) %]
 [% set _ = s.append({
   "name": "Fork pull request workflows wait for approval for every outside contributor",
@@ -129,6 +130,12 @@
   "endpoint": "repos/{repo}/environments/release/deployment-branch-policies", "method": "POST",
   "key": {"name": "main"},
   "body": {"name": "main", "type": "branch"},
+}) %]
+[% set _ = s.append({
+  "name": "Environment release has no extra deployment branch policies",
+  "endpoint": "repos/{repo}/environments/release/deployment-branch-policies",
+  "expect": {"total_count": 1},
+  "when": {"repos/{repo}/environments/release/deployment-branch-policies": {"branch_policies": [{"name": "main", "type": "branch"}]}},
 }) %]
 [% else %]
 [% set _ = s.append({
