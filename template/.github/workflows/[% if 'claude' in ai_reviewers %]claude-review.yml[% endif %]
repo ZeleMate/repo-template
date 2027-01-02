@@ -181,7 +181,7 @@ jobs:
           # included. `Read` rules also cover Grep and Glob; `Grep(path)` and `Glob(path)` match nothing.
           claude_args: |
             --model claude-opus-5-6
-            --effort high
+            --effort medium
             --max-turns 80
             --permission-mode dontAsk
             --tools "Read,Glob,Grep,Edit,Write"
