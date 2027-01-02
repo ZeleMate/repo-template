@@ -68,13 +68,25 @@ jobs:
               echo "::error::release-please reported a release without tag_name or sha"
               exit 1
             fi
+            local recovery="To recover, either temporarily disable the 'release-tags' ruleset to delete the tag and draft release (then re-enable it, re-add 'autorelease: pending' to the release PR, and re-run on $sha), or abandon the draft release and cut a new version."
             if [ "$sha" != "$GITHUB_SHA" ]; then
-              echo "::error::Release $tag is for commit $sha, not this run's commit $GITHUB_SHA; refusing to build/attest mismatched code. To recover, either temporarily disable the 'release-tags' ruleset to delete the tag and draft release (then re-enable it, re-add 'autorelease: pending' to the release PR, and re-run on $sha), or abandon the draft release and cut a new version."
+              echo "::error::Release $tag is for commit $sha, not this run's commit $GITHUB_SHA; refusing to build/attest mismatched code. $recovery"
               exit 1
             fi
-            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+            local tag_sha="" attempt
+            for attempt in 1 2 3 4 5; do
+              if tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha) && [ -n "$tag_sha" ]; then
+                break
+              fi
+              tag_sha=""
+              [ "$attempt" -lt 5 ] && sleep "${TAG_RETRY_DELAY:-2}"
+            done
+            if [ -z "$tag_sha" ]; then
+              echo "::error::Could not resolve tag $tag after 5 attempts. $recovery"
+              exit 1
+            fi
             if [ "$tag_sha" != "$sha" ]; then
-              echo "::error::Tag $tag resolves to $tag_sha, not release commit $sha"
+              echo "::error::Tag $tag resolves to $tag_sha, not release commit $sha. $recovery"
               exit 1
             fi
           }
@@ -319,6 +331,14 @@ jobs:
           artifact-ids: ${{ needs.build-go.outputs.artifact_id }}
           merge-multiple: true
           path: dist
+      - name: Verify checksums and paths
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          while read -r _ name; do
+            case "$name" in
+              */*|.*|"") echo "::error::Unexpected path in SHA256SUMS: $name"; exit 1 ;;
+            esac
+          done < dist/SHA256SUMS
 [% if is_public %]
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
@@ -328,7 +348,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd dist && sha256sum -c SHA256SUMS)
           files=(dist/SHA256SUMS)
           while read -r _ name; do
             case "$name" in

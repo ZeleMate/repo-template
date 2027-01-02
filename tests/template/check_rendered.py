@@ -788,12 +788,22 @@ class Rendered(unittest.TestCase):
             tmp_path = Path(tmp)
             stub_bin = tmp_path / "bin"
             stub_bin.mkdir()
+            count_file = tmp_path / "attempts"
             stub_gh = stub_bin / "gh"
-            stub_gh.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$STUB_TAG_SHA"\n')
+            stub_gh.write_text(
+                "#!/usr/bin/env bash\n"
+                'n=$(cat "$COUNT_FILE" 2>/dev/null || echo 0)\n'
+                'n=$((n + 1))\n'
+                'echo "$n" > "$COUNT_FILE"\n'
+                'if [ "$n" -le "${STUB_FAIL_TIMES:-0}" ]; then exit 1; fi\n'
+                'printf "%s\\n" "$STUB_TAG_SHA"\n'
+            )
             stub_gh.chmod(stub_gh.stat().st_mode | stat.S_IXUSR)
             tag_env = {
                 **os.environ,
                 "PATH": f"{stub_bin}:{os.environ['PATH']}",
+                "COUNT_FILE": str(count_file),
+                "TAG_RETRY_DELAY": "0",
                 "GITHUB_REPOSITORY": "example/demo-app",
                 "GITHUB_SHA": "aaaa1111",
                 "STUB_TAG_SHA": "aaaa1111",
@@ -806,6 +816,29 @@ class Rendered(unittest.TestCase):
             }
             res = subprocess.run(["bash", "-eo", "pipefail", "-c", verify_step["run"]], env=tag_env, capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, res.stderr)
+
+            # Transient API failure on first attempt succeeds on retry.
+            count_file.write_text("0")
+            res = subprocess.run(
+                ["bash", "-eo", "pipefail", "-c", verify_step["run"]],
+                env={**tag_env, "STUB_FAIL_TIMES": "1"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(count_file.read_text().strip(), "2")
+
+            # Persistent API failure exhausts retries and prints recovery steps.
+            count_file.write_text("0")
+            res = subprocess.run(
+                ["bash", "-eo", "pipefail", "-c", verify_step["run"]],
+                env={**tag_env, "STUB_FAIL_TIMES": "99"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("release-tags", res.stdout)
+
             res = subprocess.run(
                 ["bash", "-eo", "pipefail", "-c", verify_step["run"]],
                 env={**tag_env, f"REL_{first_lang}_SHA": "bbbb2222"},
@@ -814,6 +847,7 @@ class Rendered(unittest.TestCase):
             )
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("release-tags", res.stdout)
+            count_file.write_text("0")
             res = subprocess.run(
                 ["bash", "-eo", "pipefail", "-c", verify_step["run"]],
                 env={**tag_env, "STUB_TAG_SHA": "cccc3333"},
@@ -821,11 +855,21 @@ class Rendered(unittest.TestCase):
                 text=True,
             )
             self.assertNotEqual(res.returncode, 0)
+            self.assertIn("release-tags", res.stdout)
 
         if "publish-go" in rel_jobs:
             self.assertIn("sha256sum -c SHA256SUMS", rel_text)
             self.assertNotIn('gh release upload "$TAG" dist/*', rel_text)
-            upload_step = next(s for s in rel_jobs["publish-go"]["steps"] if s.get("name") == "Upload to the draft release")
+            go_steps = rel_jobs["publish-go"]["steps"]
+            verify_idx = next(i for i, s in enumerate(go_steps) if s.get("name") == "Verify checksums and paths")
+            upload_idx = next(i for i, s in enumerate(go_steps) if s.get("name") == "Upload to the draft release")
+            self.assertLess(verify_idx, upload_idx)
+            if self.answers["visibility"] == "public":
+                attest_idx = next(i for i, s in enumerate(go_steps) if "actions/attest@" in s.get("uses", ""))
+                self.assertLess(verify_idx, attest_idx)
+                self.assertLess(attest_idx, upload_idx)
+            verify_go_step = go_steps[verify_idx]
+            upload_step = go_steps[upload_idx]
             with tempfile.TemporaryDirectory() as tmp:
                 tmp_path = Path(tmp)
                 stub_bin = tmp_path / "bin"
@@ -853,6 +897,14 @@ class Rendered(unittest.TestCase):
                     "GITHUB_REPOSITORY": "example/demo-app",
                 }
                 res = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", verify_go_step["run"]],
+                    cwd=tmp_path,
+                    env=up_env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                res = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", upload_step["run"]],
                     cwd=tmp_path,
                     env=up_env,
@@ -864,12 +916,12 @@ class Rendered(unittest.TestCase):
                 self.assertIn("dist/SHA256SUMS dist/demo_linux_amd64", uploaded)
                 self.assertNotIn("unlisted.bin", uploaded)
 
-                # Reject path traversal in SHA256SUMS even if checksum matches.
+                # Reject path traversal in SHA256SUMS before attestation even if checksum matches.
                 (tmp_path / "evil").write_bytes(b"evil")
                 evil_digest = hashlib.sha256(b"evil").hexdigest()
                 (dist / "SHA256SUMS").write_text(f"{evil_digest}  ../evil\n")
                 res = subprocess.run(
-                    ["bash", "-eo", "pipefail", "-c", upload_step["run"]],
+                    ["bash", "-eo", "pipefail", "-c", verify_go_step["run"]],
                     cwd=tmp_path,
                     env=up_env,
                     capture_output=True,

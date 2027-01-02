@@ -83,7 +83,7 @@ Changing an input name later costs a central major release (section 7). The name
 _From [Centralise the workflows, and which ones?](https://github.com/ZeleMate/repo-template/issues/7) and [How do caller workflows pass settings to central CI?](https://github.com/ZeleMate/repo-template/issues/10)._
 
 - `ci-ok` stays in the caller `ci.yml`, keeps its job name (the ruleset requires it) and stays the single required status check.
-- It `needs:` **every** job in the caller: central calls and local jobs alike. It fails if any of them failed or was cancelled, as today.
+- It `needs:` **every** job in the caller: central calls and local jobs alike. It fails unless every template job succeeded (failed, cancelled or skipped fails the gate); `local` may also be `skipped` when a repo's `ci-local.yml` only runs on pull requests (ADR 0011).
 - **Superseded by [ADR 0002](../adr/0002-baseline-repos-with-no-managed-language.md):** a repo's own jobs no longer go into `ci.yml`. They go into the local CI workflow, `ci-local.yml`, which the template writes once and never updates. `ci.yml` calls it as the `local` job and lists that job in `ci-ok.needs`. A stack that keeps coming back still gets promoted to a template language: a Copier choice, a central workflow, and a pin bump. Go was added ahead of demand instead ([ADR 0004](../adr/0004-add-go-as-a-managed-language-ahead-of-demand.md)).
 - **Central `repo-lint.yml` checks this:** it fails if any job in the caller `ci.yml` is missing from `ci-ok.needs`.
 

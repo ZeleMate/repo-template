@@ -34,7 +34,7 @@ Creating a repo and pushing code is visible to others and on a public repo it's 
 ./scripts/bootstrap-github.sh
 ```
 
-The script is idempotent and reports failures instead of stopping, because some endpoints depend on plan or visibility. Read its output and explain each `failed:` line. Known ones: private + Free repos skip the ruleset and environment by design.
+The script is idempotent and reports failures instead of stopping, because some endpoints depend on plan or visibility. Read its output and explain each `failed:` line. Known ones: private + Free repos skip the ruleset and environment by design. Auto-merge (`dependabot-automerge.yml`) requires the `main` ruleset with `ci-ok`; classic branch protection does not count.
 
 ### 4. Manual steps
 
