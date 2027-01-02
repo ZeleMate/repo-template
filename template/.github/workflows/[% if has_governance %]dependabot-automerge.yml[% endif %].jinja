@@ -31,6 +31,7 @@ jobs:
     outputs:
       update-type: ${{ steps.metadata.outputs.update-type }}
       dependency-names: ${{ steps.metadata.outputs.dependency-names }}
+      updated-dependencies-json: ${{ steps.metadata.outputs.updated-dependencies-json }}
     steps:
       - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98  # v3.1.0
         id: metadata
@@ -56,7 +57,25 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          UPDATED_DEPS: ${{ needs.metadata.outputs.updated-dependencies-json }}
         run: |
+          # Every entry in a grouped PR must be a known minor or patch update; fetch-metadata's
+          # summary update-type can hide an entry with an empty/unknown type.
+          if ! jq -e 'type == "array" and length > 0 and all(.[]; .updateType == "version-update:semver-minor" or .updateType == "version-update:semver-patch")' <<<"$UPDATED_DEPS" >/dev/null 2>&1; then
+            echo "At least one dependency in this PR is not a known minor or patch update; leaving for a person."
+            gh pr merge --disable-auto "$PR_URL" || true
+            exit 0
+          fi
+          # Every commit on the PR must be authored by Dependabot and verified: fetch-metadata checks
+          # only the first commit, and GitHub keeps auto-merge on when someone with write access pushes.
+          commits=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits" \
+            --jq 'map({author: (.author.login // ""), verified: (.commit.verification.verified == true)})')
+          if ! jq -e 'type == "array" and length > 0 and all(.[]; .author == "dependabot[bot]" and .verified)' <<<"$commits" >/dev/null 2>&1; then
+            echo "This PR contains commits not authored and verified by dependabot[bot]; leaving for a person."
+            gh pr merge --disable-auto "$PR_URL" || true
+            exit 0
+          fi
           # A bad fetch-metadata could report its own update as something else, so look at the files.
           changed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
           if [ -z "$changed" ]; then
@@ -67,13 +86,18 @@ jobs:
             echo "This PR changes the automerge workflow, so a person merges it."
             exit 0
           fi
+          branch_rules=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE")
+          # `gh pr merge --auto` merges immediately if no required status check gates the base branch.
+          if ! jq -e '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]? | select(.context == "ci-ok")] | length > 0' <<<"$branch_rules" >/dev/null; then
+            echo "::error::Refusing to auto-merge: branch $BASE has no required status check for ci-ok"
+            exit 1
+          fi
           # A setting the token can't see (null) counts as allowed; the rulesets still narrow it.
           allowed=$(gh api "repos/$GITHUB_REPOSITORY" --jq '[
             (select(.allow_squash_merge != false) | "squash"),
             (select(.allow_merge_commit != false) | "merge"),
             (select(.allow_rebase_merge != false) | "rebase")]')
-          rules=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE" \
-            --jq '[.[] | select(.type == "pull_request") | .parameters.allowed_merge_methods // empty]')
+          rules=$(jq '[.[] | select(.type == "pull_request") | .parameters.allowed_merge_methods // empty]' <<<"$branch_rules")
           method=$(jq -rn --argjson a "$allowed" --argjson r "$rules" \
             'reduce $r[] as $x ($a; map(select(. as $m | $x | index($m)))) | .[0] // empty')
           if [ -z "$method" ]; then
@@ -81,4 +105,4 @@ jobs:
             exit 1
           fi
           echo "merging with: $method"
-          gh pr merge --auto "--$method" "$PR_URL"
+          gh pr merge --auto "--$method" --match-head-commit "$HEAD_SHA" "$PR_URL"
