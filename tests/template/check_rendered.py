@@ -267,6 +267,7 @@ class Rendered(unittest.TestCase):
         # `gh issue view --json authorAssociation` fails: gh has that field for comments only.
         rules = (self.repo / "docs/agent-rules.md").read_text()
         self.assertIn("association: .author_association", rules)
+        self.assertIn("issues/N/comments", rules)
         self.assertNotIn("--json author,authorAssociation", rules)
 
     def test_agent_commands_match_the_verifier(self):
