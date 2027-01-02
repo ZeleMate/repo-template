@@ -59,11 +59,16 @@ jobs:
           DEP_NAMES: ${{ needs.metadata.outputs.dependency-names }}
           UPDATED_DEPS: ${{ needs.metadata.outputs.updated-dependencies-json }}
         run: |
+          disable_attempted=0
           disable_auto() {
-            if [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.auto_merge != null')" = true ]; then
+            disable_attempted=1
+            local has_auto
+            has_auto=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.auto_merge != null')
+            if [ "$has_auto" = true ]; then
               gh pr merge --disable-auto "$PR_URL"
             fi
           }
+          trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$disable_attempted" -eq 0 ]; then disable_auto || true; fi' EXIT
           if [ "$META_RESULT" != success ]; then
             echo "Dependabot metadata check did not succeed ($META_RESULT); leaving for a person."
             disable_auto
@@ -91,21 +96,21 @@ jobs:
             disable_auto
             exit 0
           fi
-          # Every commit on the PR must be authored by Dependabot and verified: fetch-metadata checks
-          # only the first commit, and GitHub keeps auto-merge on when someone with write access pushes.
+          # Every commit on the PR must be authored by Dependabot, committed by web-flow, and verified:
+          # fetch-metadata checks only the first commit, GitHub verifies signatures against the committer
+          # (not the free-text author), and GitHub keeps auto-merge on when someone with write access pushes.
           # Slurp across pages (--paginate runs --jq per page), and refuse PRs past the 250-commit API cap.
           commit_count=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.commits')
           commits=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" \
-            --jq '.[] | {author: (.author.login // ""), verified: (.commit.verification.verified == true)}' | jq -s .)
-          if [ "$commit_count" -gt 250 ] || ! jq -e --argjson n "$commit_count" 'type == "array" and length == $n and length > 0 and all(.[]; .author == "dependabot[bot]" and .verified)' <<<"$commits" >/dev/null 2>&1; then
-            echo "This PR contains commits not authored and verified by dependabot[bot] (or exceeds 250 commits); leaving for a person."
+            --jq '.[] | {author: (.author.login // ""), committer: (.committer.login // ""), verified: (.commit.verification.verified == true)}' | jq -s .)
+          if [ "$commit_count" -gt 250 ] || ! jq -e --argjson n "$commit_count" 'type == "array" and length == $n and length > 0 and all(.[]; .author == "dependabot[bot]" and .committer == "web-flow" and .verified)' <<<"$commits" >/dev/null 2>&1; then
+            echo "This PR contains commits not authored by dependabot[bot] and verified via web-flow (or exceeds 250 commits); leaving for a person."
             disable_auto
             exit 0
           fi
           # A bad fetch-metadata could report its own update as something else, so look at the files.
           changed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
           if [ -z "$changed" ]; then
-            disable_auto
             echo "::error::GitHub listed no changed files for this PR"
             exit 1
           fi
@@ -117,7 +122,6 @@ jobs:
           branch_rules=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE")
           # `gh pr merge --auto` merges immediately if no required status check gates the base branch.
           if ! jq -e '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]? | select(.context == "ci-ok")] | length > 0' <<<"$branch_rules" >/dev/null; then
-            disable_auto
             echo "::error::Refusing to auto-merge: branch $BASE has no ruleset requiring ci-ok (classic branch protection is not checked; apply the main ruleset with bootstrap-github.sh)"
             exit 1
           fi
@@ -130,7 +134,6 @@ jobs:
           method=$(jq -rn --argjson a "$allowed" --argjson r "$rules" \
             'reduce $r[] as $x ($a; map(select(. as $m | $x | index($m)))) | .[0] // empty')
           if [ -z "$method" ]; then
-            disable_auto
             echo "::error::no merge method is allowed by both the repo settings ($allowed) and the rulesets on $BASE ($rules)"
             exit 1
           fi

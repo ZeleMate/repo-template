@@ -69,7 +69,7 @@ jobs:
               exit 1
             fi
             if [ "$sha" != "$GITHUB_SHA" ]; then
-              echo "::error::Release $tag is for commit $sha, not this run's commit $GITHUB_SHA; refusing to build/attest mismatched code. To recover, delete the draft release and tag, re-add the 'autorelease: pending' label to the release PR, and re-run on commit $sha."
+              echo "::error::Release $tag is for commit $sha, not this run's commit $GITHUB_SHA; refusing to build/attest mismatched code. To recover, either temporarily disable the 'release-tags' ruleset to delete the tag and draft release (then re-enable it, re-add 'autorelease: pending' to the release PR, and re-run on $sha), or abandon the draft release and cut a new version."
               exit 1
             fi
             tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)

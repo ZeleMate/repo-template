@@ -610,13 +610,14 @@ class Rendered(unittest.TestCase):
                 "    esac\n"
                 "  done\n"
                 '  case "$endpoint" in\n'
-                '    repos/*/pulls/*/commits*) payload="$STUB_COMMITS" ;;\n'
-                '    repos/*/pulls/*/files*) payload="$STUB_FILES" ;;\n'
-                '    repos/*/pulls/*) payload="$STUB_PR" ;;\n'
-                '    repos/*/rules/branches/*) payload="$STUB_RULES" ;;\n'
-                '    repos/*) payload="$STUB_REPO" ;;\n'
+                '    repos/*/pulls/*/commits*) key="commits"; payload="$STUB_COMMITS" ;;\n'
+                '    repos/*/pulls/*/files*) key="files"; payload="$STUB_FILES" ;;\n'
+                '    repos/*/pulls/*) key="pr"; payload="$STUB_PR" ;;\n'
+                '    repos/*/rules/branches/*) key="rules"; payload="$STUB_RULES" ;;\n'
+                '    repos/*) key="repo"; payload="$STUB_REPO" ;;\n'
                 '    *) echo "unexpected endpoint: $endpoint" >&2; exit 2 ;;\n'
                 "  esac\n"
+                '  if [ "${STUB_FAIL_ENDPOINT:-}" = "$key" ]; then echo "simulated error on $key" >&2; exit 1; fi\n'
                 '  if [ -n "$jq_expr" ]; then jq -r "$jq_expr" <<<"$payload"; else printf "%s\\n" "$payload"; fi\n'
                 "  exit 0\n"
                 "fi\n"
@@ -639,7 +640,13 @@ class Rendered(unittest.TestCase):
                 "UPDATED_DEPS": json.dumps([{"dependencyName": "ruff", "updateType": "version-update:semver-minor"}]),
                 "STUB_PR": json.dumps({"commits": 1, "auto_merge": {"merge_method": "SQUASH"}}),
                 "STUB_COMMITS": json.dumps(
-                    [{"author": {"login": "dependabot[bot]"}, "commit": {"verification": {"verified": True}}}]
+                    [
+                        {
+                            "author": {"login": "dependabot[bot]"},
+                            "committer": {"login": "web-flow"},
+                            "commit": {"verification": {"verified": True}},
+                        }
+                    ]
                 ),
                 "STUB_FILES": json.dumps([{"filename": "pyproject.toml"}]),
                 "STUB_RULES": json.dumps(
@@ -672,7 +679,29 @@ class Rendered(unittest.TestCase):
             # Force-pushed foreign commit disables existing auto-merge and exits 0.
             res, calls = run_case(
                 STUB_COMMITS=json.dumps(
-                    [{"author": {"login": "attacker"}, "commit": {"verification": {"verified": True}}}]
+                    [
+                        {
+                            "author": {"login": "attacker"},
+                            "committer": {"login": "attacker"},
+                            "commit": {"verification": {"verified": True}},
+                        }
+                    ]
+                )
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
+            self.assertFalse(any("--auto " in c for c in calls), calls)
+
+            # Forged Dependabot author signed by a write-access committer (not web-flow) disables auto-merge.
+            res, calls = run_case(
+                STUB_COMMITS=json.dumps(
+                    [
+                        {
+                            "author": {"login": "dependabot[bot]"},
+                            "committer": {"login": "attacker"},
+                            "commit": {"verification": {"verified": True}},
+                        }
+                    ]
                 )
             )
             self.assertEqual(res.returncode, 0, res.stderr)
@@ -696,6 +725,10 @@ class Rendered(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
 
+            # API error inside disable_auto fails loudly rather than exiting 0.
+            res, calls = run_case(META_RESULT="failure", UPDATE_TYPE="", STUB_FAIL_ENDPOINT="pr")
+            self.assertNotEqual(res.returncode, 0)
+
             # Held-back action disables auto-merge.
             res, calls = run_case(DEP_NAMES="dependabot/fetch-metadata")
             self.assertEqual(res.returncode, 0, res.stderr)
@@ -707,19 +740,32 @@ class Rendered(unittest.TestCase):
             self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
             self.assertFalse(any("--auto " in c for c in calls), calls)
 
+            # Unexpected API errors on later endpoints still trigger the EXIT trap to disable auto-merge.
+            for endpoint in ("commits", "files", "rules", "repo"):
+                with self.subTest(fail_endpoint=endpoint):
+                    res, calls = run_case(STUB_FAIL_ENDPOINT=endpoint)
+                    self.assertNotEqual(res.returncode, 0)
+                    self.assertIn("pr merge --disable-auto https://github.com/example/demo-app/pull/42", calls)
+                    self.assertFalse(any("--auto " in c for c in calls), calls)
+
     def test_ci_ok_and_release_hardening(self):
         ci_text = (self.workflows / "ci.yml").read_text()
-        self.assertIn('[ -n "$RESULTS" ] || exit 1', ci_text)
-        self.assertIn('for r in $RESULTS; do [ "$r" = success ] || exit 1; done', ci_text)
+        self.assertIn("toJSON(needs)", ci_text)
         ci_ok_script = self.ci["ci-ok"]["steps"][0]["run"]
-        for results, want_ok in (("success success", True), ("success skipped", False), ("success failure", False), ("", False)):
+        for needs_map, want_ok in (
+            ({"repo-lint": {"result": "success"}, "security": {"result": "success"}, "local": {"result": "success"}}, True),
+            ({"repo-lint": {"result": "success"}, "security": {"result": "success"}, "local": {"result": "skipped"}}, True),
+            ({"repo-lint": {"result": "success"}, "security": {"result": "skipped"}, "local": {"result": "success"}}, False),
+            ({"repo-lint": {"result": "success"}, "security": {"result": "success"}, "local": {"result": "failure"}}, False),
+            ({}, False),
+        ):
             res = subprocess.run(
                 ["bash", "-eo", "pipefail", "-c", ci_ok_script],
-                env={**os.environ, "RESULTS": results},
+                env={**os.environ, "NEEDS_JSON": json.dumps(needs_map)},
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(res.returncode == 0, want_ok, f"ci-ok RESULTS={results!r}")
+            self.assertEqual(res.returncode == 0, want_ok, f"ci-ok NEEDS_JSON={needs_map!r}")
 
         release = self.workflows / "release.yml"
         if not self.answers.get("releases"):
@@ -767,7 +813,7 @@ class Rendered(unittest.TestCase):
                 text=True,
             )
             self.assertNotEqual(res.returncode, 0)
-            self.assertIn("autorelease: pending", res.stdout)
+            self.assertIn("release-tags", res.stdout)
             res = subprocess.run(
                 ["bash", "-eo", "pipefail", "-c", verify_step["run"]],
                 env={**tag_env, "STUB_TAG_SHA": "cccc3333"},
