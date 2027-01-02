@@ -22,21 +22,37 @@ case "$file" in
 [% endif %]
 [% if 'typescript' in languages %]
   *.ts|*.tsx|*.js|*.mjs|*.cjs|*.json|*.css)
-    # Refuse to run Prettier when a JS/TS config or Prettier plugin could execute code without a shell prompt.
+    # Refuse to run Prettier when any Prettier config exists along the path to the repo root:
+    # JS/TS configs, shared string configs, plugins in JSON/YAML/TOML, package.json "prettier",
+    # and package.yaml can all load and execute arbitrary JS without a shell prompt.
     case "$(basename "$file")" in
       .prettierrc|.prettierrc.*|prettier.config.*) exit 0 ;;
     esac
-    ts_dir="$root/[[ lang_dir.typescript ]]"
-    for dir in "$root" "$ts_dir" "$(dirname "$file")"; do
-      for js_cfg in "$dir"/prettier.config.* "$dir"/.prettierrc.js "$dir"/.prettierrc.cjs "$dir"/.prettierrc.mjs "$dir"/.prettierrc.ts "$dir"/.prettierrc.cts "$dir"/.prettierrc.mts; do
-        [ -e "$js_cfg" ] && exit 0
+    root_real=$(cd "$root" 2>/dev/null && pwd -P) || exit 0
+    ts_dir="$root_real/[[ lang_dir.typescript ]]"
+    file_dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P) || exit 0
+    has_prettier_cfg() {
+      local d=$1 p
+      for p in "$d"/.prettierrc "$d"/.prettierrc.* "$d"/prettier.config.* "$d"/package.yaml; do
+        [ -e "$p" ] && return 0
       done
-      for static_cfg in "$dir"/.prettierrc "$dir"/.prettierrc.json "$dir"/.prettierrc.json5 "$dir"/.prettierrc.yml "$dir"/.prettierrc.yaml "$dir"/.prettierrc.toml "$dir"/package.json; do
-        if [ -f "$static_cfg" ] && grep -Eq '(^|[ \t"{,])"?plugins"?[ \t]*:' "$static_cfg" 2>/dev/null; then
-          exit 0
+      if [ -f "$d/package.json" ]; then
+        if ! jq -e 'type == "object" and (has("prettier") | not)' "$d/package.json" >/dev/null 2>&1; then
+          return 0
         fi
-      done
+      fi
+      return 1
+    }
+    dir="$file_dir"
+    while :; do
+      has_prettier_cfg "$dir" && exit 0
+      [ "$dir" = "$root_real" ] || [ "$dir" = "/" ] && break
+      parent=$(dirname "$dir")
+      [ "$parent" = "$dir" ] && break
+      dir="$parent"
     done
+    has_prettier_cfg "$root_real" && exit 0
+    has_prettier_cfg "$ts_dir" && exit 0
     pnpm --dir "$ts_dir" exec prettier --write --log-level silent -- "$file" >/dev/null 2>&1
     ;;
 [% endif %]

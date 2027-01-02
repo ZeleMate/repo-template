@@ -567,8 +567,10 @@ class Rendered(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             ts_dir = root / self.folder("typescript")
-            (ts_dir / "src").mkdir(parents=True, exist_ok=True)
-            target = ts_dir / "src/index.ts"
+            nested = ts_dir / "src/a"
+            nested.mkdir(parents=True, exist_ok=True)
+            (ts_dir / "package.json").write_text('{"name":"demo","devDependencies":{"prettier":"^3.6.0"}}\n')
+            target = nested / "b.ts"
             target.write_text("export const x = 1;\n")
             marker = root / "ran"
             bin_dir = root / "bin"
@@ -578,21 +580,24 @@ class Rendered(unittest.TestCase):
             stub.chmod(0o755)
             env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
             payload = json.dumps({"tool_input": {"file_path": str(target)}})
-            # Plain project runs prettier via pnpm.
+            # Default repo (prettier only in devDependencies) runs prettier via pnpm.
             subprocess.run(["bash", str(hook)], input=payload, text=True, env=env, check=True)
             self.assertTrue(marker.exists())
             marker.unlink()
-            # JS config stops the hook before calling prettier.
-            js_cfg = ts_dir / "prettier.config.mjs"
-            js_cfg.write_text("export default {};\n")
+            # Intermediate parent JS config, string .prettierrc, TOML plugins, package.yaml, and package.json prettier key all stop the hook.
+            for cfg_path, content in [
+                (ts_dir / "src/prettier.config.mjs", "export default {};\n"),
+                (ts_dir / ".prettierrc", '"./evil.mjs"\n'),
+                (ts_dir / ".prettierrc.toml", 'plugins = ["./evil.js"]\n'),
+                (ts_dir / "package.yaml", "prettier: ./evil.mjs\n"),
+            ]:
+                cfg_path.write_text(content)
+                subprocess.run(["bash", str(hook)], input=payload, text=True, env=env, check=True)
+                self.assertFalse(marker.exists(), str(cfg_path))
+                cfg_path.unlink()
+            (ts_dir / "package.json").write_text('{"name":"demo","prettier":"./evil.mjs"}\n')
             subprocess.run(["bash", str(hook)], input=payload, text=True, env=env, check=True)
-            self.assertFalse(marker.exists())
-            js_cfg.unlink()
-            # JSON config with plugins stops the hook too.
-            json_cfg = ts_dir / ".prettierrc.json"
-            json_cfg.write_text('{"plugins": ["./evil.js"]}\n')
-            subprocess.run(["bash", str(hook)], input=payload, text=True, env=env, check=True)
-            self.assertFalse(marker.exists())
+            self.assertFalse(marker.exists(), "package.json prettier key")
 
 
 def check_awkward(repo: Path, desc: str, author: str) -> int:

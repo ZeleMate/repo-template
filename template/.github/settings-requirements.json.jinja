@@ -14,8 +14,9 @@
     when         {endpoint: expect}: check this entry only while those answers match
     unavailable  why the plan or visibility rules this out: bootstrap warns, the check shows ?
   An entry with no endpoint and no unavailable is a manual step the API can't show.
-  Drift means a difference re-running bootstrap would overwrite, so expect narrows the body only
-  where GitHub reports a setting differently from how it is written.
+  Drift means a difference from the baseline: re-running bootstrap fixes entries with a method,
+  while check-only entries (no method) are fixed by hand. `expect` overrides `body` where GitHub
+  reports a setting differently or accepts a stricter value (such as CodeQL's `extended` suite).
 #]
 [% set s = [] %]
 [% set _ = s.append({
@@ -26,7 +27,7 @@
            "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY"},
 }) %]
 [% set _ = s.append({
-  "name": "Visibility and default branch",
+  "name": "Visibility and default branch (fix by hand)",
   "endpoint": "repos/{repo}",
   "expect": {"visibility": visibility, "default_branch": "main"},
 }) %]
@@ -132,7 +133,7 @@
   "body": {"name": "main", "type": "branch"},
 }) %]
 [% set _ = s.append({
-  "name": "Environment release has no extra deployment branch policies",
+  "name": "Environment release has no extra deployment branch policies (fix by hand)",
   "endpoint": "repos/{repo}/environments/release/deployment-branch-policies",
   "expect": {"total_count": 1},
   "when": {"repos/{repo}/environments/release/deployment-branch-policies": {"branch_policies": [{"name": "main", "type": "branch"}]}},
